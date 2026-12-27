@@ -3,6 +3,8 @@ import { createHash } from "node:crypto";
 export type AiProviderName = "openai" | "gemini";
 
 export interface ProviderConfig {
+  primaryProvider: AiProviderName;
+  fallbackProvider: AiProviderName;
   openAiApiKey: string;
   geminiApiKey: string;
   openAiModel: string;
@@ -118,12 +120,15 @@ export async function generateScript(
   config: ProviderConfig,
   signal: AbortSignal,
 ): Promise<GeneratedScript> {
+  const generate = (provider: AiProviderName) => provider === "openai"
+    ? generateOpenAi(brief, config, signal)
+    : generateGemini(brief, config, signal);
   try {
-    return await generateOpenAi(brief, config, signal);
+    return await generate(config.primaryProvider);
   } catch (primaryError) {
     if (signal.aborted) throw primaryError;
     try {
-      return await generateGemini(brief, config, signal);
+      return await generate(config.fallbackProvider);
     } catch {
       throw new ProviderRequestError(primaryError instanceof ProviderRequestError ? primaryError.code : "script_generation_failed");
     }
