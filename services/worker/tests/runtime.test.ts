@@ -12,6 +12,9 @@ const config: WorkerConfig = {
   leaseSeconds: 30,
   concurrency: 1,
   enabled: true,
+  aiPrimaryProvider: "openai",
+  aiFallbackProvider: "gemini",
+  aiSpendAlertThresholdsUsd: [10, 25, 50],
 };
 const logger: WorkerLogger = { info: () => undefined, error: () => undefined };
 
