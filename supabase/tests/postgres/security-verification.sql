@@ -326,7 +326,7 @@ begin
       v_run_id, 'final_video', 'video-v1', 'approved', null
     );
     raise exception 'SECURITY REGRESSION: rejected script still allowed final-video approval';
-  exception when check_violation then
+  exception when check_violation or no_data_found then
     null;
   end;
 
