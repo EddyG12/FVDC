@@ -21,8 +21,11 @@ begin
   if has_table_privilege('anon', 'public.workflow_voice_outputs', 'select') then
     raise exception 'anonymous users must not read voice outputs';
   end if;
-  if not has_table_privilege('fvdc_worker', 'public.workflow_voice_outputs', 'insert') then
-    raise exception 'dedicated worker role must be able to persist generated voice output';
+  if has_table_privilege('fvdc_worker', 'public.workflow_voice_outputs', 'insert') then
+    raise exception 'worker must not write voice outputs outside the lease-checked RPC';
+  end if;
+  if not has_function_privilege('fvdc_worker', 'public.fvdc_worker_save_voice_output(uuid, uuid, text, text, integer, bytea)', 'execute') then
+    raise exception 'dedicated worker role must execute the lease-checked voice output RPC';
   end if;
 
   if not exists (
