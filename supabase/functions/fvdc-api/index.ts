@@ -326,7 +326,10 @@ async function authenticatedUser(
     redirect: "error",
     signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
-  if (!response.ok) throw new Error("Invalid access token.");
+  if (!response.ok) {
+    if (response.status === 401 || response.status === 403) throw new Error("INVALID_ACCESS_TOKEN");
+    throw new Error("AUTH_SERVICE_UNAVAILABLE");
+  }
   const user = await response.json() as { id?: unknown };
   if (typeof user.id !== "string" || !user.id) throw new Error("Invalid user identity.");
   return { id: user.id };
@@ -344,13 +347,13 @@ export function createHandler(
     };
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: corsHeaders });
 
-    const config = readConfig(env);
-    if (!config) return error("FVDC API is not configured.", 503);
-
     const path = new URL(request.url).pathname;
     if (request.method === "GET" && (path === "/health" || path.endsWith("/fvdc-api/health"))) {
       return json({ data: { status: "ok", service: "fvdc-api" } }, 200);
     }
+
+    const config = readConfig(env);
+    if (!config) return error("FVDC API is not configured.", 503);
 
     const authorization = request.headers.get("authorization");
     const match = authorization ? /^Bearer\s+(.+)$/i.exec(authorization) : null;
@@ -359,8 +362,10 @@ export function createHandler(
     let user: { id: string };
     try {
       user = await authenticatedUser(config, match[1], fetcher);
-    } catch {
-      return error("Invalid or expired access token.", 401);
+    } catch (authError) {
+      return authError instanceof Error && authError.message === "AUTH_SERVICE_UNAVAILABLE"
+        ? error("Authentication service unavailable.", 503)
+        : error("Invalid or expired access token.", 401);
     }
 
     const response = await route(request, config, match[1], fetcher, user.id);
@@ -371,4 +376,4 @@ export function createHandler(
 }
 
 const handler = createHandler((name) => Deno.env.get(name));
-Deno.serve(handler);
+if (import.meta.main) Deno.serve(handler);
