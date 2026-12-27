@@ -144,4 +144,129 @@ begin
 end;
 $$;
 
+
+-- Rejected scripts stop the run; an explicit revision request creates a new
+-- immutable script task before downstream work can resume.
+do $
+declare
+  v_run jsonb;
+  v_run_id uuid;
+  v_script_task record;
+  v_revision jsonb;
+  v_revision_task_id uuid;
+  v_status text;
+  v_position integer;
+  v_output_count integer;
+begin
+  v_run := public.fvdc_create_workflow_run(
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    'worker-script-revision-003',
+    array['script', 'voice', 'assembly']
+  );
+  v_run_id := (v_run->>'id')::uuid;
+
+  select * into v_script_task
+  from public.fvdc_worker_claim('revision-worker', array['script'], 30);
+  if v_script_task.task_id is null then
+    raise exception 'initial script task was not claimable';
+  end if;
+
+  if not public.fvdc_worker_complete(
+    v_script_task.task_id, 'revision-worker', v_script_task.lease_token,
+    '{"contentVersion":"script-v1"}'::jsonb
+  ) then
+    raise exception 'initial script task did not complete';
+  end if;
+
+  insert into public.workflow_script_outputs(
+    task_id, run_id, owner_id, content, content_version, provider, model,
+    input_tokens, output_tokens, estimated_cost_usd
+  ) values (
+    v_script_task.task_id, v_run_id, '33333333-3333-4333-8333-333333333333',
+    'Initial script output for revision lifecycle verification with enough content.',
+    'revision-script-v1', 'openai', 'test-model', 10, 20, 0.001
+  );
+
+  perform public.fvdc_submit_workflow_approval(
+    v_run_id, 'script', 'revision-script-v1', 'rejected', null
+  );
+
+  select status into v_status from public.workflow_runs where id = v_run_id;
+  if v_status <> 'failed' then
+    raise exception 'script rejection did not stop the workflow';
+  end if;
+
+  if exists (
+    select 1 from public.workflow_tasks
+    where run_id = v_run_id and task_type <> 'script' and status <> 'cancelled'
+  ) then
+    raise exception 'script rejection did not cancel downstream tasks';
+  end if;
+
+  v_revision := public.fvdc_request_script_revision(v_run_id);
+  v_revision_task_id := (v_revision->>'task_id')::uuid;
+  if (v_revision->>'revision')::integer <> 2
+    or v_revision->>'status' <> 'pending' then
+    raise exception 'explicit revision request returned an invalid revision: %', v_revision;
+  end if;
+
+  select position into v_position
+  from public.workflow_tasks where id = v_revision_task_id;
+  if v_position <> 1 then
+    raise exception 'new script revision was not placed before downstream tasks';
+  end if;
+
+  select count(*) into v_output_count
+  from public.workflow_script_outputs where run_id = v_run_id;
+  if v_output_count <> 1 then
+    raise exception 'requesting a revision modified or deleted historical script output';
+  end if;
+
+  select * into v_script_task
+  from public.fvdc_worker_claim('revision-worker', array['script'], 30);
+  if v_script_task.task_id <> v_revision_task_id then
+    raise exception 'worker did not claim the new script revision first';
+  end if;
+
+  if not public.fvdc_worker_complete(
+    v_script_task.task_id, 'revision-worker', v_script_task.lease_token,
+    '{"contentVersion":"script-v2"}'::jsonb
+  ) then
+    raise exception 'new script revision did not complete';
+  end if;
+
+  insert into public.workflow_script_outputs(
+    task_id, run_id, owner_id, content, content_version, provider, model,
+    input_tokens, output_tokens, estimated_cost_usd, created_at
+  ) values (
+    v_script_task.task_id, v_run_id, '33333333-3333-4333-8333-333333333333',
+    'Revised script output for revision lifecycle verification with enough content.',
+    'revision-script-v2', 'gemini', 'test-model', 12, 22, 0.002,
+    pg_catalog.clock_timestamp()
+  );
+
+  perform public.fvdc_submit_workflow_approval(
+    v_run_id, 'script', 'revision-script-v2', 'approved', null
+  );
+
+  select status into v_status from public.workflow_runs where id = v_run_id;
+  if v_status <> 'queued' then
+    raise exception 'fresh explicit approval did not resume the workflow';
+  end if;
+
+  if exists (
+    select 1 from public.workflow_tasks
+    where run_id = v_run_id and task_type <> 'script' and status <> 'pending'
+  ) then
+    raise exception 'downstream tasks were not safely re-queued after new approval';
+  end if;
+
+  select count(*) into v_output_count
+  from public.workflow_script_outputs where run_id = v_run_id;
+  if v_output_count <> 2 then
+    raise exception 'script revisions were not preserved as immutable outputs';
+  end if;
+end;
+$;
+
 rollback;
