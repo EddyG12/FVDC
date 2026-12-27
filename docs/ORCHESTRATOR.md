@@ -15,7 +15,7 @@
 ## API
 
 - `GET /workflows`: list workflow runs visible to the authenticated user.
-- `POST /workflows`: create a run. Required fields: `project_id`, `idempotency_key` (8–160 chars), and `stages`.
+- `POST /workflows`: create a run. Required fields: `project_id`, `idempotency_key` (8–160 chars), `stages`, and `brief` (10–5000 non-whitespace characters). The brief is stored in the first script task payload; the brief participates in the idempotency identity.
 - `POST /workflow-runs/:id/approvals`: record a decision for `script`, `final_video`, or `publication`, tied to `content_version`. Publication requires `destination`.
 
 Every endpoint requires a verified Supabase user access token. The API forwards that token with the FVDC publishable key; ownership is checked by PostgreSQL RLS and the RPC's explicit authenticated-owner checks.
