@@ -12,6 +12,7 @@ Implemented lifecycle operations:
 - Completion and bounded retry/failure recording.
 - Expired-lease recovery after process loss.
 - Ordered task execution: a later position cannot be claimed while an earlier task is not completed.
+- Workflow creation requires `script` as the first stage and `assembly` as the last stage, so the mandatory human approval gates cannot be omitted or reordered. Optional `voice` and `visuals` stages must retain production order.
 - Workflow pauses after `script` and `assembly` until the corresponding human approval.
 - Script approval resumes production; final-video approval completes the production run. Publication approval remains a record only and never calls a social platform.
 - Worker defaults to disabled and has no production task handlers registered in this foundation release. It will not claim work until handlers are added in a later agent/provider stage.
@@ -44,6 +45,7 @@ Use a generated secret in the database administration interface; never commit it
 - No AI, media-generation, or social-publishing handlers are included.
 - An absent handler is never claimed; the process remains idle.
 - A lease token is required for heartbeat, completion, and failure updates.
+- The dedicated Worker role has execute permission on lifecycle functions only; it has no direct table access. Anonymous and authenticated application roles cannot execute Worker lifecycle functions.
 - A stale or expired lease cannot complete a task.
 - Publication approval does not publish content.
 
