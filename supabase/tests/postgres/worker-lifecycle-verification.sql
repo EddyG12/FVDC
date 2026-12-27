@@ -16,6 +16,9 @@ declare
   v_recovered integer;
   v_status text;
   v_attempt integer;
+  v_voice jsonb;
+  v_voice_retry jsonb;
+  v_test_audio bytea;
 begin
   v_run := public.fvdc_create_workflow_run(
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
@@ -76,6 +79,42 @@ begin
   select * into v_task
   from public.fvdc_worker_claim('ci-worker-a', array['voice'], 30);
   if v_task.task_id is null then raise exception 'approved workflow did not resume'; end if;
+
+  v_test_audio := pg_catalog.decode(
+    '524946462600000057415645666d74201000000001000100401f0000803e00000200100064617461020000000000',
+    'hex'
+  );
+
+  begin
+    perform public.fvdc_worker_save_voice_output(
+      v_task.task_id, pg_catalog.gen_random_uuid(), 'script-v1',
+      'fvdc-narracion.wav', 1, v_test_audio
+    );
+    raise exception 'SECURITY REGRESSION: voice audio accepted an invalid lease';
+  exception when insufficient_privilege then
+    null;
+  end;
+
+  v_voice := public.fvdc_worker_save_voice_output(
+    v_task.task_id, v_task.lease_token, 'script-v1',
+    'fvdc-narracion.wav', 1, v_test_audio
+  );
+  v_voice_retry := public.fvdc_worker_save_voice_output(
+    v_task.task_id, v_task.lease_token, 'script-v1',
+    'fvdc-narracion.wav', 1, v_test_audio
+  );
+  if v_voice->>'id' is null or v_voice->>'id' <> v_voice_retry->>'id' then
+    raise exception 'voice audio persistence is not retry-safe';
+  end if;
+  if not exists (
+    select 1 from public.workflow_voice_outputs
+    where task_id = v_task.task_id and run_id = v_run_id
+      and owner_id = '33333333-3333-4333-8333-333333333333'
+      and source_script_version = 'script-v1'
+      and octet_length(audio_bytes) = 46
+  ) then
+    raise exception 'voice audio was not durably linked to the approved script and workflow';
+  end if;
 
   if not public.fvdc_worker_fail(
     v_task.task_id, 'ci-worker-a', v_task.lease_token, 'temporary-provider-error', 1

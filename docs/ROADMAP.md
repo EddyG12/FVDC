@@ -50,9 +50,10 @@ This roadmap tracks the intended user journey and distinguishes source implement
 
 ## Stage 5 — Audiovisual production
 
-- [x] Prepare narration segments and SSML from the latest explicitly approved script (audio synthesis remains pending).
+- [x] Generate a real local WAV narration from the latest explicitly approved script using eSpeak-NG; persist it by workflow, owner, task, and script version.
 - [x] Prepare ordered scene descriptions and visual prompts from the latest explicitly approved script (image generation remains pending).
 - [ ] Add animation or motion generation where appropriate.
+- [ ] Add Android audio playback/download controls for the persisted narration WAV.
 - [ ] Build video assembly, subtitles, rendering, and durable output storage.
 - [ ] Add preview, feedback, and revision loops.
 - [ ] Add secure video download and verify completed outputs.

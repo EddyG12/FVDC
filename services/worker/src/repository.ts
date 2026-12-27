@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import type { GeneratedScript } from "./providers.js";
-import type { AiUsageInput, AiUsageResult, ApprovedScriptRecord, ClaimedTask, ScriptOutputRecord } from "./types.js";
+import type { SynthesizedAudio } from "./audio-synthesizer.js";
+import type { AiUsageInput, AiUsageResult, ApprovedScriptRecord, ClaimedTask, ScriptOutputRecord, VoiceOutputRecord } from "./types.js";
 
 interface ClaimRow {
   task_id: string;
@@ -49,6 +50,30 @@ export class WorkerRepository {
       [runId],
     );
     return result.rows[0]?.script ?? null;
+  }
+
+  async getVoiceOutput(taskId: string): Promise<VoiceOutputRecord | null> {
+    const result = await this.pool.query<VoiceOutputRecord>(
+      `select id, task_id, run_id, owner_id, source_script_version, content_type,
+              file_name, duration_seconds, audio_bytes, created_at
+       from public.workflow_voice_outputs where task_id = $1 limit 1`,
+      [taskId],
+    );
+    return result.rows[0] ?? null;
+  }
+
+  async saveVoiceOutput(
+    task: ClaimedTask,
+    sourceScriptVersion: string,
+    audio: SynthesizedAudio,
+  ): Promise<Pick<VoiceOutputRecord, "id" | "source_script_version" | "content_type" | "file_name" | "duration_seconds">> {
+    const result = await this.pool.query<{ voice: Pick<VoiceOutputRecord, "id" | "source_script_version" | "content_type" | "file_name" | "duration_seconds"> | null }>(
+      "select public.fvdc_worker_save_voice_output($1, $2, $3, $4, $5, $6) as voice",
+      [task.task_id, task.lease_token, sourceScriptVersion, audio.fileName, audio.durationSeconds, audio.bytes],
+    );
+    const saved = result.rows[0]?.voice;
+    if (!saved) throw new Error("voice_output_persistence_failed");
+    return saved;
   }
 
   async saveScriptOutput(

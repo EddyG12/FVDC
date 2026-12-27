@@ -47,6 +47,19 @@ export interface ScriptOutputRecord {
   created_at: string;
 }
 
+export interface VoiceOutputRecord {
+  id: string;
+  task_id: string;
+  run_id: string;
+  owner_id: string;
+  source_script_version: string;
+  content_type: "audio/wav";
+  file_name: string;
+  duration_seconds: number;
+  audio_bytes: Buffer;
+  created_at: string;
+}
+
 export interface TaskContext {
   task: ClaimedTask;
   signal: AbortSignal;

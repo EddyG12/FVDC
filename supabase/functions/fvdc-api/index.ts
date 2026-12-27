@@ -258,6 +258,53 @@ async function route(
     }
   }
 
+  const voiceMatch = /^\/workflow-runs\/([^/]+)\/voice$/.exec(path);
+  if (voiceMatch && request.method === "GET") {
+    const runId = decodeURIComponent(voiceMatch[1]);
+    if (!UUID_PATTERN.test(runId)) return error("Invalid workflow run id.", 400);
+    try {
+      const storagePath = "workflow_voice_outputs?select=id,run_id,source_script_version,content_type,file_name,duration_seconds,audio_bytes&run_id=eq."
+        + encodeURIComponent(runId) + "&order=created_at.desc&limit=1";
+      const response = await supabaseFetch(config, accessToken, storagePath, fetcher);
+      if (!response.ok) return error("Could not load the generated narration audio.", 502);
+      const rows = await response.json() as Array<Record<string, unknown>>;
+      const output = rows[0];
+      if (!output) return json({ data: null });
+      const encoded = output.audio_bytes;
+      if (typeof encoded !== "string" || !encoded.startsWith("\\x")) {
+        return error("Stored narration audio is invalid.", 502);
+      }
+      const hex = encoded.slice(2);
+      if (hex.length < 88 || hex.length > 16 * 1024 * 1024 || hex.length % 2 !== 0 || !/^[0-9a-f]+$/i.test(hex)) {
+        return error("Stored narration audio is invalid.", 502);
+      }
+      const chunks: string[] = [];
+      for (let index = 0; index < hex.length; index += 8192) {
+        const part = hex.slice(index, index + 8192);
+        let binary = "";
+        for (let offset = 0; offset < part.length; offset += 2) {
+          binary += String.fromCharCode(Number.parseInt(part.slice(offset, offset + 2), 16));
+        }
+        chunks.push(binary);
+      }
+      const binary = chunks.join("");
+      if (binary.slice(0, 4) !== "RIFF" || binary.slice(8, 12) !== "WAVE") {
+        return error("Stored narration audio is invalid.", 502);
+      }
+      return json({ data: {
+        id: output.id,
+        run_id: output.run_id,
+        source_script_version: output.source_script_version,
+        content_type: output.content_type,
+        file_name: output.file_name,
+        duration_seconds: output.duration_seconds,
+        audio_base64: btoa(binary),
+      } });
+    } catch {
+      return error("Could not load the generated narration audio.", 502);
+    }
+  }
+
   const scriptMatch = /^\/workflow-runs\/([^/]+)\/script$/.exec(path);
   if (scriptMatch && request.method === "GET") {
     const runId = decodeURIComponent(scriptMatch[1]);
