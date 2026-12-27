@@ -16,45 +16,34 @@ class FvdcApi(
     private val http: OkHttpClient = OkHttpClient(),
 ) {
     suspend fun projects(): List<Project> = withContext(Dispatchers.IO) {
-        val data = getData("/projects")
-        val array = data as? JSONArray ?: JSONArray()
+        val array = getData("/projects") as? JSONArray ?: JSONArray()
         (0 until array.length()).map { index ->
             val item = array.getJSONObject(index)
-            Project(
-                id = item.optString("id"),
-                name = item.optString("name"),
-                description = item.optString("description"),
-                status = item.optString("status"),
-            )
+            Project(item.optString("id"), item.optString("name"), item.optString("description"), item.optString("status"))
         }
     }
 
     suspend fun createProject(name: String, description: String): Project = withContext(Dispatchers.IO) {
-        val data = postData(
-            "/projects",
-            JSONObject().put("name", name).put("description", description),
-        ) as JSONObject
-        val item = data
-        Project(
-            id = item.optString("id"),
-            name = item.optString("name"),
-            description = item.optString("description"),
-            status = item.optString("status"),
-        )
+        val item = postData("/projects", JSONObject().put("name", name).put("description", description)) as JSONObject
+        Project(item.optString("id"), item.optString("name"), item.optString("description"), item.optString("status"))
     }
 
     suspend fun workflows(): List<WorkflowRun> = withContext(Dispatchers.IO) {
-        val data = getData("/workflows")
-        val array = data as? JSONArray ?: JSONArray()
+        val array = getData("/workflows") as? JSONArray ?: JSONArray()
         (0 until array.length()).map { index ->
             val item = array.getJSONObject(index)
-            WorkflowRun(
-                id = item.optString("id"),
-                projectId = item.optString("project_id"),
-                status = item.optString("status"),
-                correlationId = item.optString("correlation_id"),
-            )
+            WorkflowRun(item.optString("id"), item.optString("project_id"), item.optString("status"), item.optString("correlation_id"))
         }
+    }
+
+    suspend fun createWorkflow(projectId: String, idempotencyKey: String, stages: List<String>) = withContext(Dispatchers.IO) {
+        postData(
+            "/workflows",
+            JSONObject()
+                .put("project_id", projectId)
+                .put("idempotency_key", idempotencyKey)
+                .put("stages", JSONArray(stages)),
+        )
     }
 
     suspend fun submitApproval(runId: String, approval: ApprovalRequest) = withContext(Dispatchers.IO) {
@@ -70,9 +59,7 @@ class FvdcApi(
     private suspend fun postData(path: String, body: JSONObject): Any = execute(path, "POST", body)
 
     private suspend fun execute(path: String, method: String, body: JSONObject?): Any {
-        check(config.apiBaseUrl.startsWith("https://")) {
-            "Configura una URL HTTPS para la API de FVDC."
-        }
+        check(config.apiBaseUrl.startsWith("https://")) { "Configura una URL HTTPS para la API de FVDC." }
         val firstToken = auth.currentTokens()?.accessToken
             ?: throw IOException("La sesión ha caducado. Inicia sesión nuevamente.")
         var response = perform(path, method, body, firstToken)
@@ -90,12 +77,7 @@ class FvdcApi(
         return root.opt("data") ?: root
     }
 
-    private fun perform(
-        path: String,
-        method: String,
-        body: JSONObject?,
-        accessToken: String,
-    ): Pair<Int, String> {
+    private fun perform(path: String, method: String, body: JSONObject?, accessToken: String): Pair<Int, String> {
         val builder = Request.Builder()
             .url("${config.apiBaseUrl}$path")
             .header("Authorization", "Bearer $accessToken")
