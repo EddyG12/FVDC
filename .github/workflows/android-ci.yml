@@ -39,9 +39,17 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      - name: Run unit tests and assemble debug APK
+      - name: Run unit tests and assemble configured debug APK
         working-directory: android
-        run: gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
+        env:
+          FVDC_API_BASE_URL: https://api-clxejrgiz-2806enrique-7271.vercel.app
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          test -n "$FVDC_API_BASE_URL" || { echo "::error::Missing FVDC_API_BASE_URL."; exit 1; }
+          test -n "$SUPABASE_URL" || { echo "::error::Missing GitHub Actions secret SUPABASE_URL."; exit 1; }
+          test -n "$SUPABASE_PUBLISHABLE_KEY" || { echo "::error::Missing GitHub Actions secret SUPABASE_PUBLISHABLE_KEY."; exit 1; }
+          gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4

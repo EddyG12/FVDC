@@ -27,6 +27,8 @@ Provide these Gradle properties or environment variables at build time:
 
 For local development, place properties in the user's Gradle configuration or an untracked local Gradle properties file. Do not commit credentials or local configuration.
 
+GitHub Actions supplies the API URL as a workflow environment value and reads `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from repository Actions secrets. Both secrets must exist and belong to the dedicated FVDC Supabase project. The workflow checks that all three values are present before running Gradle; it never prints their values.
+
 The application intentionally refuses to call the API over cleartext HTTP. If the three values are not configured, sign-in remains disabled.
 
 ## Build and test
@@ -44,7 +46,7 @@ The debug APK is generated at:
 android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-GitHub Actions runs the same unit-test and debug-APK tasks for changes to the Android module and uploads the APK as a workflow artifact.
+GitHub Actions runs the same unit-test and configured debug-APK tasks for changes to the Android module and uploads the APK as a workflow artifact.
 
 ## Security notes
 
