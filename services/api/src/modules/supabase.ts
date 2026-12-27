@@ -22,6 +22,7 @@ const ALLOWED_DATA_ENDPOINTS = new Set([
   "/rest/v1/workflow_idempotency",
   "/rest/v1/rpc/fvdc_create_workflow_run",
   "/rest/v1/rpc/fvdc_submit_workflow_approval",
+  "/rest/v1/rpc/fvdc_request_script_revision",
 ]);
 
 function configuredProjectUrl(config: AppConfig): string {
