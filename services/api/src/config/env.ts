@@ -3,7 +3,7 @@ export interface AppConfig {
   port: number;
   logLevel: string;
   supabaseUrl?: string;
-  supabaseAnonKey?: string;
+  supabasePublishableKey?: string;
 }
 
 function readPort(value: string | undefined): number {
@@ -47,10 +47,13 @@ export function loadConfig(
   env: NodeJS.ProcessEnv = process.env,
 ): AppConfig {
   const supabaseUrl = env.SUPABASE_URL?.trim();
-  const supabaseAnonKey = env.SUPABASE_ANON_KEY?.trim();
+  const supabasePublishableKey =
+    env.SUPABASE_PUBLISHABLE_KEY?.trim() || env.SUPABASE_ANON_KEY?.trim();
 
-  if (Boolean(supabaseUrl) !== Boolean(supabaseAnonKey)) {
-    throw new Error("SUPABASE_URL and SUPABASE_ANON_KEY must be configured together.");
+  if (Boolean(supabaseUrl) !== Boolean(supabasePublishableKey)) {
+    throw new Error(
+      "SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY (or legacy SUPABASE_ANON_KEY) must be configured together.",
+    );
   }
 
   const normalizedSupabaseUrl = supabaseUrl
@@ -62,6 +65,6 @@ export function loadConfig(
     port: readPort(env.PORT),
     logLevel: env.LOG_LEVEL?.trim() || "info",
     ...(normalizedSupabaseUrl ? { supabaseUrl: normalizedSupabaseUrl } : {}),
-    ...(supabaseAnonKey ? { supabaseAnonKey } : {}),
+    ...(supabasePublishableKey ? { supabasePublishableKey } : {}),
   };
 }

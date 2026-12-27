@@ -30,7 +30,7 @@ test("project endpoints reject requests without a bearer token", async () => {
     port: 3000,
     logLevel: "info",
     supabaseUrl: "https://fvdc-test.supabase.co",
-    supabaseAnonKey: "test-anon-key",
+    supabasePublishableKey: "sb_publishable_test-key",
   });
 
   try {
@@ -50,6 +50,7 @@ test("project endpoints reject requests without a bearer token", async () => {
 
 const TEST_USER_ID = "11111111-1111-4111-8111-111111111111";
 const TEST_TOKEN = "valid-test-access-token";
+const TEST_PUBLISHABLE_KEY = "sb_publishable_test-key";
 
 async function withFetchMock(
   implementation: typeof fetch,
@@ -77,7 +78,7 @@ function configuredApp() {
     port: 3000,
     logLevel: "info",
     supabaseUrl: "https://fvdc-test.supabase.co",
-    supabaseAnonKey: "test-anon-key",
+    supabasePublishableKey: TEST_PUBLISHABLE_KEY,
   });
 }
 
@@ -134,8 +135,9 @@ test("project listing forwards the verified user's token to Supabase", async () 
       assert.equal(calls.length, 2);
       assert.equal(calls[0]?.headers.get("authorization"), `Bearer ${TEST_TOKEN}`);
       assert.equal(calls[1]?.headers.get("authorization"), `Bearer ${TEST_TOKEN}`);
-      assert.equal(calls[1]?.headers.get("apikey"), "test-anon-key");
-      assert.match(calls[1]?.url, /\/rest\/v1\/projects\?/);
+      assert.equal(calls[0]?.headers.get("apikey"), TEST_PUBLISHABLE_KEY);
+      assert.equal(calls[1]?.headers.get("apikey"), TEST_PUBLISHABLE_KEY);
+      assert.match(calls[1]?.url ?? "", /\/rest\/v1\/projects\?/);
     } finally {
       await app.close();
     }

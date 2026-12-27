@@ -37,7 +37,7 @@ test("loadConfig rejects invalid ports", () => {
   );
 });
 
-test("loadConfig requires Supabase URL and anon key together", () => {
+test("loadConfig requires Supabase URL and publishable key together", () => {
   assert.throws(
     () => loadConfig({ SUPABASE_URL: "https://fvdc-test.supabase.co" }),
     /must be configured together/,
@@ -48,7 +48,7 @@ test("loadConfig rejects insecure Supabase URLs", () => {
   assert.throws(
     () => loadConfig({
       SUPABASE_URL: "http://fvdc-test.supabase.co",
-      SUPABASE_ANON_KEY: "test-anon-key",
+      SUPABASE_PUBLISHABLE_KEY: "test-publishable-key",
     }),
     /must use HTTPS/,
   );
@@ -64,7 +64,7 @@ test("loadConfig rejects Supabase URLs with a path, query, or fragment", () => {
     assert.throws(
       () => loadConfig({
         SUPABASE_URL: url,
-        SUPABASE_ANON_KEY: "test-anon-key",
+        SUPABASE_PUBLISHABLE_KEY: "test-publishable-key",
       }),
       /project origin/,
     );
@@ -75,7 +75,7 @@ test("loadConfig removes a trailing slash from the Supabase URL", () => {
   assert.equal(
     loadConfig({
       SUPABASE_URL: "https://fvdc-test.supabase.co/",
-      SUPABASE_ANON_KEY: "test-anon-key",
+      SUPABASE_PUBLISHABLE_KEY: "test-publishable-key",
     }).supabaseUrl,
     "https://fvdc-test.supabase.co",
   );
@@ -84,8 +84,8 @@ test("loadConfig removes a trailing slash from the Supabase URL", () => {
 test("loadConfig does not consume a service-role key", () => {
   const config = loadConfig({
     SUPABASE_URL: "https://fvdc-test.supabase.co",
-    SUPABASE_ANON_KEY: "test-anon-key",
-    SUPABASE_SERVICE_ROLE_KEY: "must-not-be-used",
+    SUPABASE_PUBLISHABLE_KEY: "test-publishable-key",
+    SUPABASE_SECRET_KEY: "must-not-be-used",
   });
 
   assert.equal("serviceRoleKey" in config, false);
@@ -93,7 +93,7 @@ test("loadConfig does not consume a service-role key", () => {
     "host",
     "logLevel",
     "port",
-    "supabaseAnonKey",
+    "supabasePublishableKey",
     "supabaseUrl",
   ]);
 });

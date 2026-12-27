@@ -13,7 +13,7 @@ export interface ProjectRecord {
 const REQUEST_TIMEOUT_MS = 10_000;
 
 function configuredProjectUrl(config: AppConfig): string {
-  if (!config.supabaseUrl || !config.supabaseAnonKey) {
+  if (!config.supabaseUrl || !config.supabasePublishableKey) {
     throw new Error("Supabase is not configured.");
   }
   return config.supabaseUrl;
@@ -40,12 +40,12 @@ export async function verifyAccessToken(
   config: AppConfig,
   token: string,
 ): Promise<string | null> {
-  if (!config.supabaseUrl || !config.supabaseAnonKey || !token.trim()) return null;
+  if (!config.supabaseUrl || !config.supabasePublishableKey || !token.trim()) return null;
 
   const response = await fetch(`${config.supabaseUrl}/auth/v1/user`, {
     method: "GET",
     headers: {
-      apikey: config.supabaseAnonKey,
+      apikey: config.supabasePublishableKey,
       authorization: `Bearer ${token}`,
       accept: "application/json",
     },
@@ -77,7 +77,7 @@ export async function supabaseRequest<T>(
 
   const endpoint = projectEndpoint(baseUrl, path);
   const headers = new Headers(init.headers);
-  headers.set("apikey", config.supabaseAnonKey!);
+  headers.set("apikey", config.supabasePublishableKey!);
   headers.set("authorization", `Bearer ${token}`);
   headers.set("accept", "application/json");
   if (init.body !== undefined) headers.set("content-type", "application/json");

@@ -24,11 +24,12 @@ The API listens on `127.0.0.1:3000` by default. Keep the default local bind addr
 - `PORT`: port from 1 to 65535 (default: `3000`)
 - `LOG_LEVEL`: reserved for future logger configuration (default: `info`)
 - `SUPABASE_URL`: URL of a dedicated FVDC Supabase project
-- `SUPABASE_ANON_KEY`: public/anon key for that same FVDC project
+- `SUPABASE_PUBLISHABLE_KEY`: publishable API key for that same FVDC project
+- `SUPABASE_ANON_KEY`: legacy anon-key fallback for existing deployments during migration
 
-Both Supabase values must be provided together, and the URL must use HTTPS. The API verifies bearer tokens with Supabase Auth and forwards the user's access token to the Supabase Data API so PostgreSQL Row Level Security remains the authorization boundary. Requests have a 10-second timeout, do not follow redirects, and are restricted to the projects REST resource.
+Set `SUPABASE_URL` and one public key together. The API prefers `SUPABASE_PUBLISHABLE_KEY` and accepts `SUPABASE_ANON_KEY` only as a compatibility fallback. The URL must use HTTPS. The API verifies bearer tokens with Supabase Auth and forwards the user's access token to the Supabase Data API so PostgreSQL Row Level Security remains the authorization boundary. Requests have a 10-second timeout, do not follow redirects, and are restricted to the projects REST resource.
 
-The API does not read, require, or accept a service-role key. Do not add privileged credentials to the client, API environment, or repository. Do not configure Supabase values until a dedicated FVDC project has been created and explicitly approved. Never reuse GEDDY credentials. Do not put real values in `.env.example`.
+The API does not read, require, or accept a secret/service-role key. Do not add privileged credentials to the client, API environment, or repository. Do not put real values in `.env.example`. Never reuse GEDDY credentials.
 
 ## Supabase setup runbook
 
@@ -75,10 +76,10 @@ The regular suite uses mocked Supabase responses and does not prove live databas
 Set these environment variables only in the test process or a secure local environment:
 
 - `SUPABASE_URL`
-- `SUPABASE_ANON_KEY`
+- `SUPABASE_PUBLISHABLE_KEY` (or legacy `SUPABASE_ANON_KEY`)
 - `FVDC_SUPABASE_TEST_USER_A_TOKEN`
 - `FVDC_SUPABASE_TEST_USER_B_TOKEN`
 
-Both test users must be authenticated users in the dedicated FVDC test project. The test creates a project as user A, confirms user B cannot list, read, update, or delete it, and removes the test project as user A. No service-role key is used. If the four variables are not present, the integration test is skipped.
+Both test users must be authenticated users in the dedicated FVDC test project. The test creates a project as user A, confirms user B cannot list, read, update, or delete it, and removes the test project as user A. No secret/service-role key is used. If the four variables are not present, the integration test is skipped.
 
 The CI workflow currently installs dependencies with npm. A committed lockfile is still outstanding before switching CI to `npm ci`.
