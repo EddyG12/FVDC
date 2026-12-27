@@ -275,18 +275,14 @@ async function route(
       || typeof body.project_id !== "string" || !UUID_PATTERN.test(body.project_id)
       || typeof body.idempotency_key !== "string" || body.idempotency_key.length < 8 || body.idempotency_key.length > 160
       || typeof body.brief !== "string" || body.brief.trim().length < 10 || body.brief.trim().length > 5000
-      || !Array.isArray(body.stages) || body.stages.length < 2 || body.stages.length > 4
+      || !Array.isArray(body.stages) || body.stages.length !== 4
       || !body.stages.every((stage) => typeof stage === "string" && WORKFLOW_STAGES.has(stage))
       || new Set(body.stages).size !== body.stages.length) {
       return error("Invalid workflow details.", 400);
     }
     const stages = body.stages as string[];
-    if (stages[0] !== "script" || stages[stages.length - 1] !== "assembly") {
-      return error("Workflow must begin with script and end with assembly for mandatory human approvals.", 400);
-    }
-    if (stages.includes("voice") && stages.includes("visuals")
-      && stages.indexOf("voice") > stages.indexOf("visuals")) {
-      return error("Workflow stages must follow the production order.", 400);
+    if (stages.some((stage, index) => stage !== ["script", "voice", "visuals", "assembly"][index])) {
+      return error("FVDC requires the complete production sequence: script, voice, visuals, assembly.", 400);
     }
 
     try {
