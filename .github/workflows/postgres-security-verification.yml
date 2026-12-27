@@ -4,7 +4,9 @@ on:
   push:
     branches:
       - "test/**"
+      - "feat/nivel-10-persistent-worker"
       - "fix/nivel-9-approval-state"
+      - "feat/nivel-10-persistent-worker"
   pull_request:
     branches:
       - main
@@ -61,3 +63,6 @@ jobs:
 
       - name: Verify schema, grants, RLS, idempotency and approval gates
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/postgres/security-verification.sql
+
+      - name: Verify worker claim, lease, retry, ordering and approval lifecycle
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/postgres/worker-lifecycle-verification.sql
