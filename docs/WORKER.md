@@ -2,7 +2,7 @@
 
 ## Delivered in Worker foundation
 
-The Worker is a separate Node.js process under `services/worker`. It uses a direct PostgreSQL connection and a dedicated database role; it does not reuse user bearer tokens, the Supabase publishable key, or a service-role key.
+The Worker is a separate Node.js process under `services/worker`. It uses a direct PostgreSQL connection and a dedicated database role. The optional image-upload adapter uses a separate server-side Supabase Storage service-role credential only when image generation is explicitly enabled; neither credential is exposed to Android or the public API.
 
 Implemented lifecycle operations:
 
@@ -50,7 +50,7 @@ Image generation is a paid external operation. Merely merging this source code d
 - No Worker database credential or provider key is created or configured.
 - No hosting provider is provisioned.
 - Script generation code is present in PR #28; it has not been deployed or activated in production.
-- The voice handler creates a narration/SSML plan from the latest explicitly approved script; it does not synthesize an audio file.
+- The voice handler synthesizes a WAV narration locally from the latest explicitly approved script and persists it with version and lease checks.
 - The visuals handler generates one PNG image per planned scene only when the explicit image-generation opt-in, OpenAI image credentials, Supabase URL, and Storage service credential are all present.
 - Scene outputs are private Storage objects with owner/run/task/scene metadata. The database persistence RPC rechecks the current approved script version and active task lease for every scene.
 - Image generation is disabled by default. Without the complete opt-in configuration, the visuals task is not claimed and later ordered stages remain blocked.
