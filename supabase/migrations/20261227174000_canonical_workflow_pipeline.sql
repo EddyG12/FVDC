@@ -48,7 +48,7 @@ begin
 end;
 $$;
 
--- The legacy three-argument function remains available to trusted database
--- execution and existing fixtures, but clients must use the canonical wrapper.
+-- Preserve the existing three-argument RPC grants for backward compatibility.
+-- API clients must use the brief-aware wrapper, which enforces the full pipeline.
 revoke all on function public.fvdc_create_workflow_run(uuid, text, text[], text) from public, anon;
 grant execute on function public.fvdc_create_workflow_run(uuid, text, text[], text) to authenticated;
