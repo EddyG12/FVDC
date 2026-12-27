@@ -258,7 +258,7 @@ async function route(
     }
   }
 
-  const workflowStatusMatch = /^\\/workflow-runs\\/([^/]+)\\/status$/.exec(path);
+  const workflowStatusMatch = /^\/workflow-runs\/([^/]+)\/status$/.exec(path);
   if (workflowStatusMatch && request.method === "GET") {
     const runId = decodeURIComponent(workflowStatusMatch[1]);
     if (!UUID_PATTERN.test(runId)) return error("Invalid workflow run id.", 400);
