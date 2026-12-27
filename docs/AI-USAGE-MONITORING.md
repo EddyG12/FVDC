@@ -22,3 +22,10 @@ No provider API keys or database credentials belong in Git. No live provider cal
 ## Activation boundary
 
 This migration is source only. It has not been applied to live Supabase. The current Worker still has no production task handlers, provider adapters, credentials, or hosting, so no AI usage is generated or billed by this change. Applying the migration and provisioning providers/Worker runtime require separate approval.
+
+
+## Script generation integration
+
+The script-generation worker records provider, model, input/output token counts and estimated cost using the configured USD-per-million token rates. The rates are explicit deployment configuration; update them whenever the selected provider model pricing changes. Missing rates prevent handler registration rather than allowing unpriced provider calls.
+
+OpenAI is the default primary provider and Gemini the default fallback. Both keys and both sets of input/output rates are required before this two-provider handler is registered. No provider key is stored in this repository. The usage ledger write is part of the immutable script-output persistence transaction, keyed by task and script content version to avoid duplicate ledger entries on retries.
