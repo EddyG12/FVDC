@@ -155,11 +155,20 @@ begin
   if p_idempotency_key is null or char_length(p_idempotency_key) not between 8 and 160 then
     raise exception 'invalid_idempotency_key' using errcode = '22023';
   end if;
-  if p_stages is null or cardinality(p_stages) = 0 or cardinality(p_stages) > 8 then
+  if p_stages is null or cardinality(p_stages) < 2 or cardinality(p_stages) > 4 then
     raise exception 'invalid_workflow_stages' using errcode = '22023';
   end if;
   if exists (select 1 from unnest(p_stages) s where s not in ('script', 'voice', 'visuals', 'assembly')) then
     raise exception 'unsupported_workflow_stage' using errcode = '22023';
+  end if;
+  if p_stages[1] <> 'script'
+    or p_stages[cardinality(p_stages)] <> 'assembly' then
+    raise exception 'workflow_requires_script_and_assembly_gates' using errcode = '22023';
+  end if;
+  if array_position(p_stages, 'voice') is not null
+    and array_position(p_stages, 'visuals') is not null
+    and array_position(p_stages, 'voice') > array_position(p_stages, 'visuals') then
+    raise exception 'workflow_stage_order_invalid' using errcode = '22023';
   end if;
   if (select count(distinct s) from unnest(p_stages) s) <> cardinality(p_stages) then
     raise exception 'duplicate_workflow_stage' using errcode = '22023';
