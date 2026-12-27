@@ -133,10 +133,11 @@ export class WorkerRepository {
     fileName: string,
     fileSizeBytes: number,
     durationSeconds: number,
+    contentHash: string,
   ): Promise<{ id: string; content_version: string }> {
     const result = await this.pool.query<{ video: { id: string; content_version: string } | null }>(
-      "select public.fvdc_worker_save_video_output($1, $2, $3, $4, $5, $6, $7) as video",
-      [task.task_id, task.lease_token, sourceScriptVersion, storagePath, fileName, fileSizeBytes, durationSeconds],
+      "select public.fvdc_worker_save_video_output($1, $2, $3, $4, $5, $6, $7, $8) as video",
+      [task.task_id, task.lease_token, sourceScriptVersion, storagePath, fileName, fileSizeBytes, durationSeconds, contentHash],
     );
     const saved = result.rows[0]?.video;
     if (!saved?.id || !saved.content_version) throw new Error("video_output_persistence_failed");
