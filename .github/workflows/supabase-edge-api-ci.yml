@@ -1,0 +1,40 @@
+name: Supabase Edge API CI
+
+on:
+  pull_request:
+    paths:
+      - "supabase/functions/fvdc-api/**"
+      - "supabase/config.toml"
+      - ".github/workflows/supabase-edge-api-ci.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "supabase/functions/fvdc-api/**"
+      - "supabase/config.toml"
+      - ".github/workflows/supabase-edge-api-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  edge-api:
+    name: Check and test Supabase Edge API
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Type-check Edge Function
+        working-directory: supabase/functions/fvdc-api
+        run: deno check index.ts index_test.ts
+
+      - name: Run Edge Function tests
+        working-directory: supabase/functions/fvdc-api
+        run: deno test --allow-env --allow-net

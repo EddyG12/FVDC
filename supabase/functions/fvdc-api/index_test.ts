@@ -1,0 +1,101 @@
+import { assertEquals, assertStringIncludes } from "jsr:@std/assert@1";
+import { createHandler } from "./index.ts";
+
+const ENV = (name: string) => ({
+  SUPABASE_URL: "https://fvdc-test.supabase.co",
+  SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test-key",
+}[name]);
+
+function response(value: unknown, status = 200): Response {
+  return new Response(JSON.stringify(value), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+Deno.test("health is public and does not call Supabase", async () => {
+  const handler = createHandler(ENV, async () => {
+    throw new Error("health must not call Supabase");
+  });
+  const result = await handler(new Request("https://example.test/functions/v1/fvdc-api/health"));
+  assertEquals(result.status, 200);
+  assertEquals(await result.json(), { data: { status: "ok", service: "fvdc-api" } });
+});
+
+Deno.test("protected routes require a bearer token", async () => {
+  const handler = createHandler(ENV, async () => response({ id: "user-1" }));
+  const result = await handler(new Request("https://example.test/functions/v1/fvdc-api/projects"));
+  assertEquals(result.status, 401);
+});
+
+Deno.test("invalid tokens are rejected before querying project data", async () => {
+  let calls = 0;
+  const handler = createHandler(ENV, async () => {
+    calls += 1;
+    return response({ message: "invalid" }, 401);
+  });
+  const result = await handler(new Request("https://example.test/functions/v1/fvdc-api/projects", {
+    headers: { authorization: "Bearer expired-token" },
+  }));
+  assertEquals(result.status, 401);
+  assertEquals(calls, 1);
+});
+
+Deno.test("project creation uses the verified owner and forwards the user's JWT", async () => {
+  const calls: Array<{ url: string; headers: Headers; body?: string }> = [];
+  const handler = createHandler(ENV, async (input, init) => {
+    const url = String(input);
+    const headers = new Headers(init?.headers);
+    calls.push({ url, headers, body: typeof init?.body === "string" ? init.body : undefined });
+    if (url.endsWith("/auth/v1/user")) return response({ id: "user-123" });
+    return response([{ id: "project-1", owner_id: "user-123", name: "Demo" }], 201);
+  });
+  const result = await handler(new Request("https://example.test/functions/v1/fvdc-api/projects", {
+    method: "POST",
+    headers: { authorization: "Bearer valid-token", "content-type": "application/json" },
+    body: JSON.stringify({ name: " Demo " }),
+  }));
+  assertEquals(result.status, 201);
+  assertEquals(calls.length, 2);
+  assertEquals(calls[1]?.headers.get("authorization"), "Bearer valid-token");
+  assertEquals(JSON.parse(calls[1]?.body ?? "{}").owner_id, "user-123");
+});
+
+Deno.test("workflow creation enforces script and assembly approval boundaries", async () => {
+  let rpcCalls = 0;
+  const handler = createHandler(ENV, async (input) => {
+    if (String(input).endsWith("/auth/v1/user")) return response({ id: "user-123" });
+    rpcCalls += 1;
+    return response({ id: "run-1" });
+  });
+  const result = await handler(new Request("https://example.test/functions/v1/fvdc-api/workflows", {
+    method: "POST",
+    headers: { authorization: "Bearer valid-token", "content-type": "application/json" },
+    body: JSON.stringify({
+      project_id: "11111111-1111-4111-8111-111111111111",
+      idempotency_key: "idempotency-001",
+      stages: ["voice", "assembly"],
+      brief: "A sufficiently long brief for a video.",
+    }),
+  }));
+  assertEquals(result.status, 400);
+  assertEquals(rpcCalls, 0);
+});
+
+Deno.test("publication approval requires an explicit destination", async () => {
+  const handler = createHandler(ENV, async (input) => {
+    if (String(input).endsWith("/auth/v1/user")) return response({ id: "user-123" });
+    throw new Error("approval RPC must not run");
+  });
+  const result = await handler(new Request("https://example.test/functions/v1/fvdc-api/workflow-runs/11111111-1111-4111-8111-111111111111/approvals", {
+    method: "POST",
+    headers: { authorization: "Bearer valid-token", "content-type": "application/json" },
+    body: JSON.stringify({
+      approval_type: "publication",
+      content_version: "version-1",
+      decision: "approved",
+    }),
+  }));
+  assertEquals(result.status, 400);
+  assertStringIncludes((await result.json()).error, "destination");
+});

@@ -27,7 +27,9 @@ Provide these Gradle properties or environment variables at build time:
 
 For local development, place properties in the user's Gradle configuration or an untracked local Gradle properties file. Do not commit credentials or local configuration.
 
-GitHub Actions supplies `https://api-ashy-iota-77.vercel.app` as the production API URL and reads `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from repository Actions secrets. Both secrets must exist and belong to the FVDC Supabase project `https://opcotqfcycuhdhtcrhar.supabase.co`. The workflow checks that the URL matches the expected project and that all three values are present before running Gradle; it never prints secret values.
+GitHub Actions configures `https://opcotqfcycuhdhtcrhar.supabase.co/functions/v1/fvdc-api` as the FVDC API base URL and reads `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from repository Actions secrets. Both secrets must exist and belong to the FVDC Supabase project `https://opcotqfcycuhdhtcrhar.supabase.co`. The workflow checks that the URL matches the expected project and that all three values are present before running Gradle; it never prints secret values.
+
+The API is implemented as the `fvdc-api` Supabase Edge Function. It validates each protected request against Supabase Auth and forwards the user's JWT to owner-scoped PostgREST/RPC operations. The function's gateway JWT check is disabled because the handler performs its own Auth validation; every non-health route still requires a valid bearer token.
 
 The application intentionally refuses to call the API over cleartext HTTP. If the three values are not configured, sign-in remains disabled.
 

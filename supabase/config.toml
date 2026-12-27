@@ -1,0 +1,1 @@
+[functions.fvdc-api]\n# The handler validates every protected request through Supabase Auth itself.\nverify_jwt = false\n

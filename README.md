@@ -14,11 +14,12 @@ Human approval is a required workflow gate. A rejected script must stop downstre
 ## Current architecture
 
 - **Android:** Kotlin and Jetpack Compose client.
-- **API:** TypeScript and Fastify; handles authentication, projects, workflow requests, approvals, and reads.
+- **API runtime:** Supabase Edge Function using TypeScript/Deno; validates Supabase Auth sessions and handles projects, workflow requests, approvals, and reads.
+- **Local API harness:** Fastify remains available for local development and Node.js integration tests.
 - **Worker:** Node.js and TypeScript; separate task-processing runtime, disabled by default.
 - **Data:** Supabase Auth and PostgreSQL with owner-scoped Row Level Security.
 - **Automation:** GitHub Actions for API, Worker, Android, and disposable PostgreSQL verification.
-- **Deployment:** a Vercel API deployment exists, but the deployed revision must be checked separately from the latest GitHub main branch.
+- **Deployment:** the production API target is the Supabase Edge Function `fvdc-api`; migration and deployment operations remain separately controlled.
 
 ## Implementation status
 
