@@ -3,7 +3,7 @@
 ## Policy
 
 - OpenAI is the default primary script-generation provider; Gemini is the default fallback.
-- Provider selection is configuration only until a real handler and credentials are separately provisioned.
+- OpenAI/Gemini script-generation adapters and a worker handler are implemented in the current feature branch; production activation remains disabled until secrets, model prices, a dedicated database login, hosting, and the live migration are separately provisioned.
 - There is no monthly budget cap and no automatic production stop based on spend.
 - Usage is recorded per task/request with provider, model, operation, token counts, and provider-reported estimated USD cost.
 - Duplicate usage callbacks are ignored by the unique task/request key.
@@ -21,7 +21,7 @@ No provider API keys or database credentials belong in Git. No live provider cal
 
 ## Activation boundary
 
-This migration is source only. It has not been applied to live Supabase. The current Worker still has no production task handlers, provider adapters, credentials, or hosting, so no AI usage is generated or billed by this change. Applying the migration and provisioning providers/Worker runtime require separate approval.
+The usage and script-output migrations are source only and have not been applied to live Supabase. The generation handler is implemented in the feature branch, but no provider credentials, token prices, dedicated Worker login, or persistent hosting are configured. The Worker is not running and no AI provider calls or charges have been made. Applying migrations and provisioning the runtime require separate approval.
 
 
 ## Script generation integration
