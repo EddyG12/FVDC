@@ -12,6 +12,8 @@ The Android client is a native Kotlin and Jetpack Compose application. It consum
 - Workflow run listing and creation using the existing workflow API.
 - Authenticated narration retrieval, in-app WAV playback, and user-selected WAV download after narration is generated.
 - Authenticated scene-image metadata and private PNG retrieval, with generated images displayed in the selected workflow.
+- Authenticated final MP4 metadata and private file retrieval, with in-app preview and user-selected download.
+- The final video approval gate is available only when the selected workflow is waiting for approval and the final MP4 has been loaded; the exact video content version is submitted for the human decision.
 - Human approval submission for script, final video, and publication content versions.
 - Publication approval requires an explicit destination. Recording an approval does not publish content.
 

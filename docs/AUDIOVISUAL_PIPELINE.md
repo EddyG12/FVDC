@@ -35,7 +35,10 @@ Image generation is a paid external operation. Source code presence is not activ
 ## Remaining audiovisual work
 
 - Scene image generation is implemented in source and Android can display the private PNGs; live use remains disabled until separately authorized and configured.
-- Animation/motion generation, subtitles, music, video assembly/rendering, preview, and final video download remain pending.
+- The assembly stage now combines the WAV narration with the private scene PNGs, creates scene-heading subtitles synchronized across the audio duration, and renders an MP4 using FFmpeg (H.264/AAC, 1280×720, 30 fps).
+- The MP4 is stored in the private `fvdc-videos` bucket with owner/run/task/source-script metadata and a deterministic content version. The database RPC rechecks the active assembly lease and latest approved script version before persisting metadata.
+- The authenticated API exposes `GET /workflow-runs/{runId}/video` for metadata and `GET /workflow-runs/{runId}/video/file` for private streaming. Android provides an in-app preview and a user-selected MP4 download.
+- Video assembly remains disabled by default. It requires `FVDC_VIDEO_ASSEMBLY_ENABLED=true`, `SUPABASE_URL`, a server-only Storage key, and FFmpeg installed in the Worker runtime. This source change does not configure or activate any of these in production.
 - The Android client exposes narration playback/download and authenticated scene-image previews.
 - The `assembly` task remains unhandled and is not claimed as complete.
 

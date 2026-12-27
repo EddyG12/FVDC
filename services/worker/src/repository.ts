@@ -1,7 +1,7 @@
 import type { Pool } from "pg";
 import type { GeneratedScript } from "./providers.js";
 import type { SynthesizedAudio } from "./audio-synthesizer.js";
-import type { AiUsageInput, AiUsageResult, ApprovedScriptRecord, ClaimedTask, ScriptOutputRecord, VoiceOutputRecord, VisualOutputRecord } from "./types.js";
+import type { AiUsageInput, AiUsageResult, ApprovedScriptRecord, AssemblyInputs, AssemblyVoiceRecord, AssemblyVisualRecord, ClaimedTask, ScriptOutputRecord, VideoOutputRecord, VoiceOutputRecord, VisualOutputRecord } from "./types.js";
 
 interface ClaimRow {
   task_id: string;
@@ -101,6 +101,56 @@ export class WorkerRepository {
     );
     const saved = result.rows[0]?.visual;
     if (!saved?.id) throw new Error("visual_output_persistence_failed");
+    return saved;
+  }
+
+  async getAssemblyInputs(runId: string, sourceScriptVersion: string): Promise<AssemblyInputs | null> {
+    const voice = await this.pool.query<AssemblyVoiceRecord>(
+      `select v.source_script_version, v.duration_seconds, v.audio_bytes
+       from public.workflow_voice_outputs v
+       join public.workflow_tasks t on t.id = v.task_id
+       where v.run_id = $1 and v.source_script_version = $2 and t.task_type = 'voice'
+       order by t.position desc limit 1`,
+      [runId, sourceScriptVersion],
+    );
+    const visuals = await this.pool.query<AssemblyVisualRecord>(
+      `select v.source_script_version, v.heading, v.storage_path
+       from public.workflow_visual_outputs v
+       join public.workflow_tasks t on t.id = v.task_id
+       where v.run_id = $1 and v.source_script_version = $2 and t.task_type = 'visuals'
+       order by v.scene_number`,
+      [runId, sourceScriptVersion],
+    );
+    const audio = voice.rows[0];
+    if (!audio || visuals.rows.length === 0) return null;
+    return { voice: audio, visuals: visuals.rows };
+  }
+
+  async getVideoOutput(taskId: string): Promise<VideoOutputRecord | null> {
+    const result = await this.pool.query<VideoOutputRecord>(
+      `select id, task_id, run_id, owner_id, source_script_version, content_version,
+              file_name, file_size_bytes, duration_seconds
+       from public.workflow_video_outputs where task_id = $1 limit 1`,
+      [taskId],
+    );
+    return result.rows[0] ?? null;
+  }
+
+  async saveVideoOutput(
+    task: ClaimedTask,
+    sourceScriptVersion: string,
+    storagePath: string,
+    fileName: string,
+    fileSizeBytes: number,
+    durationSeconds: number,
+    contentHash: string,
+  ): Promise<{ id: string; content_version: string }> {
+    const result = await this.pool.query<{ video: { id: string; content_version: string } | null }>(
+      "select public.fvdc_worker_save_video_output($1, $2, $3, $4, $5, $6, $7, $8) as video",
+      [task.task_id, task.lease_token, sourceScriptVersion, storagePath, fileName, fileSizeBytes, durationSeconds, contentHash],
+    );
+    const saved = result.rows[0]?.video;
+    if (!saved?.id || !saved.content_version) throw new Error("video_output_persistence_failed");
     return saved;
   }
 

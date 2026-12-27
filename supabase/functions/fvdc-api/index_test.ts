@@ -259,3 +259,72 @@ Deno.test("visual image route rejects invalid scene numbers before Storage acces
   assertEquals(result.status, 400);
   assertEquals(storageCalls, 0);
 });
+
+
+Deno.test("final video metadata is returned only for the latest approved script version", async () => {
+  const runId = "11111111-1111-4111-8111-111111111111";
+  let metadataQueries = 0;
+  const handler = createHandler(ENV, async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/auth/v1/user")) return response({ id: "owner-1" });
+    assertEquals(new Headers(init?.headers).get("authorization"), "Bearer valid-token");
+    if (url.includes("/workflow_approvals?")) return response([
+      { content_version: "approved-v4", decision: "approved" },
+    ]);
+    if (url.includes("/workflow_video_outputs?")) {
+      metadataQueries += 1;
+      return response([{
+        id: "video-1", run_id: runId, source_script_version: "approved-v4",
+        content_version: "a".repeat(64), content_type: "video/mp4",
+        file_name: "fvdc-video-final.mp4", file_size_bytes: 4096, duration_seconds: 12.5,
+      }]);
+    }
+    throw new Error("unexpected request " + url);
+  });
+  const result = await handler(new Request(
+    "https://example.test/functions/v1/fvdc-api/workflow-runs/" + runId + "/video",
+    { headers: { authorization: "Bearer valid-token" } },
+  ));
+  assertEquals(result.status, 200);
+  assertEquals(metadataQueries, 1);
+  const body = await result.json();
+  assertEquals(body.data.content_version, "a".repeat(64));
+});
+
+Deno.test("final video file is streamed from private Storage with the user's JWT", async () => {
+  const runId = "11111111-1111-4111-8111-111111111111";
+  const taskId = "22222222-2222-4222-8222-222222222222";
+  const video = new Uint8Array(2048);
+  video.set(new TextEncoder().encode("ftyp"), 4);
+  const calls: string[] = [];
+  const handler = createHandler(ENV, async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/auth/v1/user")) return response({ id: "owner-1" });
+    calls.push(url);
+    assertEquals(new Headers(init?.headers).get("authorization"), "Bearer valid-token");
+    if (url.includes("/workflow_approvals?")) {
+      return response([{ content_version: "approved-v4", decision: "approved" }]);
+    }
+    if (url.includes("/workflow_video_outputs?")) {
+      return response([{
+        storage_path: runId + "/" + taskId + "/final.mp4",
+        source_script_version: "approved-v4",
+        content_type: "video/mp4",
+        file_size_bytes: video.length,
+      }]);
+    }
+    if (url.includes("/storage/v1/object/authenticated/fvdc-videos/")) {
+      return new Response(video, { status: 200, headers: { "content-type": "video/mp4" } });
+    }
+    throw new Error("unexpected request " + url);
+  });
+  const result = await handler(new Request(
+    "https://example.test/functions/v1/fvdc-api/workflow-runs/" + runId + "/video/file",
+    { headers: { authorization: "Bearer valid-token" } },
+  ));
+  assertEquals(result.status, 200);
+  assertEquals(result.headers.get("content-type"), "video/mp4");
+  assertEquals(calls.length, 3);
+  assertStringIncludes(calls[2] ?? "", "/storage/v1/object/authenticated/fvdc-videos/");
+  assertEquals(new Uint8Array(await result.arrayBuffer()), video);
+});

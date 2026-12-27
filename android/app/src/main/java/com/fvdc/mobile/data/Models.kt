@@ -50,3 +50,15 @@ data class VisualOutput(
     val fileSizeBytes: Int,
     val imageBytes: ByteArray,
 )
+
+data class VideoOutput(
+    val id: String,
+    val runId: String,
+    val sourceScriptVersion: String,
+    val contentVersion: String,
+    val contentType: String,
+    val fileName: String,
+    val fileSizeBytes: Int,
+    val durationSeconds: Double,
+    val videoBytes: ByteArray,
+)

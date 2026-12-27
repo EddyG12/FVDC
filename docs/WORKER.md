@@ -54,7 +54,11 @@ Image generation is a paid external operation. Merely merging this source code d
 - The visuals handler generates one PNG image per planned scene only when the explicit image-generation opt-in, OpenAI image credentials, Supabase URL, and Storage service credential are all present.
 - Scene outputs are private Storage objects with owner/run/task/scene metadata. The database persistence RPC rechecks the current approved script version and active task lease for every scene.
 - Image generation is disabled by default. Without the complete opt-in configuration, the visuals task is not claimed and later ordered stages remain blocked.
-- The assembly task remains unhandled and is never claimed; video rendering and publishing are not enabled.
+- The assembly handler is implemented in source and remains disabled unless `FVDC_VIDEO_ASSEMBLY_ENABLED=true`, `SUPABASE_URL`, and the server-only Storage credential are configured.
+- The assembly handler reads only the latest approved script version, matching WAV narration and private scene PNGs, renders an MP4 with FFmpeg, and stores metadata through a lease- and approval-checked RPC.
+- FFmpeg must be installed in the Worker runtime and include `libx264`, AAC encoding, and the subtitles filter. `FVDC_FFMPEG_PATH` can select a non-default executable path.
+- Final MP4s are stored in the private `fvdc-videos` bucket (100 MiB maximum, 15 minutes maximum). The API streams the object only through authenticated owner-scoped access.
+- Assembly does not publish content. A separate human approval of the exact `content_version` remains mandatory.
 - Local voice synthesis does not call a paid speech provider. Image generation uses the paid OpenAI Images API only when explicitly enabled; no image requests are made by default.
 - Approval gates remain mandatory and publication does not execute.
 

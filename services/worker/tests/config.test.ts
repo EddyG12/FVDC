@@ -46,3 +46,18 @@ test("image generation requires an explicit opt-in flag", () => {
   assert.equal(config.imageGenerationEnabled, true);
   assert.equal(config.openAiImageModel, "gpt-image-1");
 });
+
+
+test("video assembly remains disabled unless explicitly enabled", () => {
+  const defaults = loadWorkerConfig({
+    SUPABASE_URL: "https://fvdc-test.supabase.co",
+    FVDC_STORAGE_SERVICE_ROLE_KEY: "test-only-storage-key",
+  });
+  assert.equal(defaults.videoAssemblyEnabled, false);
+  const enabled = loadWorkerConfig({
+    SUPABASE_URL: "https://fvdc-test.supabase.co",
+    FVDC_STORAGE_SERVICE_ROLE_KEY: "test-only-storage-key",
+    FVDC_VIDEO_ASSEMBLY_ENABLED: "true",
+  });
+  assert.equal(enabled.videoAssemblyEnabled, true);
+});

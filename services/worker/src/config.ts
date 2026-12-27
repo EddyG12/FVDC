@@ -19,6 +19,7 @@ export interface WorkerConfig {
   geminiInputCostPerMillionUsd: number;
   geminiOutputCostPerMillionUsd: number;
   imageGenerationEnabled: boolean;
+  videoAssemblyEnabled: boolean;
   openAiImageModel: string;
   supabaseUrl: string;
   storageServiceRoleKey?: string;
@@ -104,6 +105,7 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
     geminiInputCostPerMillionUsd: costRate(env.FVDC_GEMINI_INPUT_USD_PER_MILLION, "FVDC_GEMINI_INPUT_USD_PER_MILLION"),
     geminiOutputCostPerMillionUsd: costRate(env.FVDC_GEMINI_OUTPUT_USD_PER_MILLION, "FVDC_GEMINI_OUTPUT_USD_PER_MILLION"),
     imageGenerationEnabled: env.FVDC_IMAGE_GENERATION_ENABLED === "true",
+    videoAssemblyEnabled: env.FVDC_VIDEO_ASSEMBLY_ENABLED === "true",
     openAiImageModel: env.FVDC_OPENAI_IMAGE_MODEL?.trim() || "gpt-image-1",
     supabaseUrl,
     ...(env.FVDC_STORAGE_SERVICE_ROLE_KEY?.trim()

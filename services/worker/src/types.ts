@@ -55,7 +55,7 @@ export interface VoiceOutputRecord {
   source_script_version: string;
   content_type: "audio/wav";
   file_name: string;
-  duration_seconds: number;
+  duration_seconds: number | string;
   audio_bytes: Buffer;
   created_at: string;
 }
@@ -86,4 +86,31 @@ export type TaskHandlers = ReadonlyMap<string, TaskHandler>;
 export interface WorkerLogger {
   info(message: string, fields?: Record<string, unknown>): void;
   error(message: string, fields?: Record<string, unknown>): void;
+}
+
+export interface AssemblyVoiceRecord {
+  source_script_version: string;
+  duration_seconds: number;
+  audio_bytes: Buffer;
+}
+export interface AssemblyVisualRecord {
+  source_script_version: string;
+  heading: string;
+  storage_path: string;
+}
+export interface AssemblyInputs {
+  voice: AssemblyVoiceRecord;
+  visuals: AssemblyVisualRecord[];
+}
+
+export interface VideoOutputRecord {
+  id: string;
+  task_id: string;
+  run_id: string;
+  owner_id: string;
+  source_script_version: string;
+  content_version: string;
+  file_name: string;
+  file_size_bytes: number;
+  duration_seconds: number | string;
 }
