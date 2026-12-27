@@ -1,10 +1,12 @@
 import { Pool } from "pg";
 import { loadWorkerConfig } from "./config.js";
+import { EspeakAudioSynthesizer } from "./audio-synthesizer.js";
 import { WorkerRepository } from "./repository.js";
 import { WorkerRuntime } from "./runtime.js";
 import { createScriptHandler } from "./script-handler.js";
-import { createVisualsPlanHandler, createVoicePlanHandler } from "./production-plans.js";
-import type { TaskHandlers, WorkerLogger } from "./types.js";
+import { createVoiceAudioHandler } from "./voice-handler.js";
+import { createVisualsPlanHandler } from "./production-plans.js";
+import type { TaskHandler, WorkerLogger } from "./types.js";
 
 const config = loadWorkerConfig();
 const logger: WorkerLogger = {
@@ -17,7 +19,7 @@ const providersReady = Boolean(
   config.openAiInputCostPerMillionUsd > 0 && config.openAiOutputCostPerMillionUsd > 0 &&
   config.geminiInputCostPerMillionUsd > 0 && config.geminiOutputCostPerMillionUsd > 0,
 );
-const handlers: Map<string, import("./types.js").TaskHandler> = new Map();
+const handlers: Map<string, TaskHandler> = new Map();
 
 if (config.enabled && config.databaseUrl) {
   const pool = new Pool({
@@ -30,7 +32,7 @@ if (config.enabled && config.databaseUrl) {
   });
   const repository = new WorkerRepository(pool);
 
-  handlers.set("voice", createVoicePlanHandler(repository));
+  handlers.set("voice", createVoiceAudioHandler(repository, new EspeakAudioSynthesizer()));
   handlers.set("visuals", createVisualsPlanHandler(repository));
 
   if (providersReady) {
@@ -50,15 +52,13 @@ if (config.enabled && config.databaseUrl) {
     logger.info("Script handler is not registered: provider credentials and all four positive token-price settings are required.");
   }
 
-  logger.info("Free production planning handlers registered. Audio synthesis, image generation, and assembly remain unavailable.");
+  logger.info("Local eSpeak-NG voice synthesis is registered; visual planning remains deterministic and media-provider-free.");
   const runtime = new WorkerRuntime(repository, handlers, config, logger);
   const requestShutdown = () => runtime.stop();
   process.once("SIGINT", requestShutdown);
   process.once("SIGTERM", requestShutdown);
   await runtime.run();
   await pool.end();
-} else if (!config.enabled || !config.databaseUrl) {
-  logger.info("FVDC worker is safely disabled. Set FVDC_WORKER_ENABLED=true only after provisioning its dedicated database role.");
 } else {
-  logger.info("Script handler is not registered: configure both provider keys and all four per-million token rates before enabling production generation.");
+  logger.info("FVDC worker is safely disabled. Set FVDC_WORKER_ENABLED=true only after provisioning its dedicated database role.");
 }
