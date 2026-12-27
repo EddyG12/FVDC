@@ -60,6 +60,21 @@ export interface VoiceOutputRecord {
   created_at: string;
 }
 
+export interface VisualOutputRecord {
+  id: string;
+  task_id: string;
+  run_id: string;
+  owner_id: string;
+  source_script_version: string;
+  scene_number: number;
+  heading: string;
+  content_type: "image/png";
+  file_name: string;
+  storage_path: string;
+  file_size_bytes: number;
+  created_at: string;
+}
+
 export interface TaskContext {
   task: ClaimedTask;
   signal: AbortSignal;
