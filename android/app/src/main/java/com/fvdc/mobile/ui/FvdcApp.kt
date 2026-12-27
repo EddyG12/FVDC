@@ -241,7 +241,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                         loading = true
                         message = ""
                         try {
-                            api.createWorkflow(workflowProjectId.trim(), UUID.randomUUID().toString(), listOf("script", "assembly"), workflowBrief.trim())
+                            api.createWorkflow(workflowProjectId.trim(), UUID.randomUUID().toString(), listOf("script", "voice", "visuals", "assembly"), workflowBrief.trim())
                             workflows = api.workflows()
                             workflowBrief = ""
                             message = "Ejecución creada. El guion deberá generarse y aprobarse manualmente antes de continuar."
