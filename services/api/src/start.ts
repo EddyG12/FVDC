@@ -5,7 +5,7 @@ import { loadConfig, type AppConfig } from "./config/env.js";
 export async function startServer(
   config: AppConfig = loadConfig(),
 ): Promise<FastifyInstance> {
-  const app = buildApp();
+  const app = buildApp(config);
 
   try {
     await app.listen({
