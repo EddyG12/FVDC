@@ -7,6 +7,7 @@ interface CreateWorkflowBody {
   project_id: string;
   idempotency_key: string;
   stages: string[];
+  brief: string;
 }
 
 interface ApprovalBody {
@@ -47,10 +48,11 @@ export async function registerWorkflowRoutes(
       body: {
         type: "object",
         additionalProperties: false,
-        required: ["project_id", "idempotency_key", "stages"],
+        required: ["project_id", "idempotency_key", "stages", "brief"],
         properties: {
           project_id: { type: "string", format: "uuid" },
           idempotency_key: { type: "string", minLength: 8, maxLength: 160 },
+          brief: { type: "string", minLength: 10, maxLength: 5000 },
           stages: {
             type: "array",
             minItems: 2,
@@ -82,6 +84,7 @@ export async function registerWorkflowRoutes(
             p_project_id: request.body.project_id,
             p_idempotency_key: request.body.idempotency_key,
             p_stages: request.body.stages,
+            p_brief: request.body.brief.trim(),
           }),
         },
       );
