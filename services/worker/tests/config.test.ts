@@ -20,7 +20,7 @@ test("worker rejects lease durations below the PostgreSQL contract minimum", () 
   assert.throws(
     () => loadWorkerConfig({
       FVDC_WORKER_ENABLED: "true",
-      FVDC_WORKER_DATABASE_URL: "postgresql://worker:secret@localhost/fvdc",
+      FVDC_WORKER_DATABASE_URL: "postgresql://worker:placeholder@localhost/fvdc",
       FVDC_WORKER_LEASE_SECONDS: "10",
     }),
     /must be between 15 and 3600/,
