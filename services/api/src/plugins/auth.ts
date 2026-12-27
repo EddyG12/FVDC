@@ -14,15 +14,18 @@ export function registerAuthContext(app: import("fastify").FastifyInstance, conf
   app.decorateRequest("accessToken", null);
 
   app.addHook("preHandler", async (request: FastifyRequest, reply: FastifyReply) => {
-    if (!request.url.startsWith("/projects")) return;
+    const requiresAuth = request.url.startsWith("/projects")
+      || request.url.startsWith("/workflows")
+      || request.url.startsWith("/workflow-runs");
+    if (!requiresAuth) return;
 
     if (!config.supabaseUrl || !config.supabasePublishableKey) {
-      return reply.code(503).send({ error: "Project service is not configured." });
+      return reply.code(503).send({ error: "Application data service is not configured." });
     }
 
     const authorization = request.headers.authorization;
     const match = typeof authorization === "string"
-      ? /^Bearer\s+(.+)$/i.exec(authorization)
+      ? /^Bearer\\s+(.+)$/i.exec(authorization)
       : null;
 
     if (!match?.[1]) {
