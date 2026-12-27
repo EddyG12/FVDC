@@ -50,6 +50,5 @@ $$;
 
 -- The legacy three-argument function remains available to trusted database
 -- execution and existing fixtures, but clients must use the canonical wrapper.
-revoke all on function public.fvdc_create_workflow_run(uuid, text, text[]) from public, anon, authenticated;
 revoke all on function public.fvdc_create_workflow_run(uuid, text, text[], text) from public, anon;
 grant execute on function public.fvdc_create_workflow_run(uuid, text, text[], text) to authenticated;
