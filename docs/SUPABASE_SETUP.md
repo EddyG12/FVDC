@@ -34,13 +34,13 @@ The migration ledger and schema must be reconciled with the actual SQL definitio
 
 The relevant migration files are:
 
-1. 20261227000100_profiles_and_projects.sql
-2. 20261227000200_workflow_orchestrator.sql
-3. 20261227000400_workflow_brief.sql
-4. 20261227000500_ai_usage_monitoring.sql
-5. 20261227000600_ai_usage_monitoring_concurrency.sql
-6. 20261227000700_script_generation_and_approval_gate.sql
-7. 20261227000800_script_revision_lifecycle.sql
+1. 20261227171841_profiles_and_projects.sql
+2. 20261227172822_workflow_orchestrator.sql
+3. 20261227172900_workflow_brief.sql
+4. 20261227173000_ai_usage_monitoring.sql
+5. 20261227173100_ai_usage_monitoring_concurrency.sql
+6. 20261227173200_script_generation_and_approval_gate.sql
+7. 20261227173300_script_revision_lifecycle.sql
 
 The later dependencies are important:
 
