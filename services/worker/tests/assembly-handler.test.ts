@@ -19,6 +19,7 @@ function fixture(approved: boolean, version: string) {
   let storageCalls = 0;
   let persistenceCalls = 0;
   const repository = {
+    getVideoOutput: async () => null,
     getApprovedScript: async () => approved ? {
       run_id: task.run_id,
       content_version: "approved-v4",
