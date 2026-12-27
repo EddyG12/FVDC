@@ -27,7 +27,7 @@ function projectEndpoint(baseUrl: string, path: string): URL {
   const endpoint = new URL(path, `${baseUrl}/rest/v1/`);
   if (
     endpoint.origin !== baseUrl ||
-    !endpoint.pathname.startsWith("/rest/v1/projects") ||
+    endpoint.pathname !== "/rest/v1/projects" ||
     endpoint.hash
   ) {
     throw new Error("Invalid Supabase project endpoint.");
