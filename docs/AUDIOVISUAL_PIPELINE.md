@@ -1,25 +1,33 @@
-# FVDC audiovisual pipeline — preparation milestone
+# FVDC audiovisual pipeline — local narration audio milestone
 
 ## Scope delivered by this milestone
 
-The Worker can prepare narration and visual-scene plans after the latest script version has been explicitly approved.
+The Worker can synthesize a real WAV narration file locally after the latest script version has been explicitly approved.
 
-- The voice stage creates narration segments and escaped SSML from lines labelled `Narración:`, `Voz en off:`, or `Locución:`. If no labelled lines exist, it falls back to the script text.
-- The visuals stage creates a scene list and visual prompts from `ESCENA N:` or `SCENE N:` sections. If no scene headings exist, it creates one scene from the full script.
-- Both outputs record the exact approved script version used.
-- The Worker obtains script content only through `fvdc_worker_get_approved_script`, which rejects missing, rejected, stale, or non-latest approvals.
-- These handlers are deterministic and do not call paid AI or media providers.
+- The voice stage extracts lines labelled `Narración:`, `Voz en off:`, or `Locución:`; if none exist, it uses the cleaned script text.
+- eSpeak-NG runs locally in the Worker through its WebAssembly distribution. It does not call a paid speech API or send script text to an external media provider.
+- The Worker validates the WAV container, sample rate, duration, and maximum file size before persistence.
+- Audio bytes and metadata are stored in `workflow_voice_outputs`, linked to the exact voice task, workflow run, owner, and approved script version.
+- Retries reuse the already-persisted audio for the same task and reject a source-version mismatch.
+- The authenticated API exposes `GET /workflow-runs/{runId}/voice`; Supabase RLS restricts reads to the owning user. The response includes base64 WAV data for client playback or saving.
+- The Worker remains disabled by default. The new database migration is source-only and is applied only in disposable CI.
 
-## Explicit limitations
+## Voice quality and limits
 
-This milestone prepares production instructions; it does **not** synthesize an audio file, generate image files, animate scenes, render a video, or create a download. The output flags `audioGenerated: false` and `imagesGenerated: false` are intentional and must not be interpreted as completed media.
+The initial local voice uses eSpeak-NG's Spanish voice. It is a compact, synthetic/formant voice: understandable and fully local, but less natural than neural voice services. Narration is limited to 20,000 characters and WAV output to 8 MiB per task. This implementation favors zero per-request provider cost and predictable execution over studio-quality voice.
 
-The `assembly` task remains unhandled. It is therefore not claimed or marked complete. Video rendering and durable media storage require a separately reviewed design for free/local tools, storage limits, runtime support, and Android download behavior.
+The eSpeak-NG dependency is distributed under GPL-3.0-or-later. Its license must be included in any Worker distribution that conveys the dependency.
+
+## Remaining audiovisual work
+
+- The visuals stage still prepares scene descriptions and prompts; it does not generate image files.
+- Animation/motion generation, subtitles, music, video assembly/rendering, preview, and final video download remain pending.
+- The Android client does not yet expose an audio player/download control; the authenticated API endpoint is available for the next client integration increment.
+- The `assembly` task remains unhandled and is not claimed as complete.
 
 ## Approval and operational boundaries
 
-- The voice and visuals tasks can run only after the latest script approval gate resumes the workflow.
+- Voice synthesis obtains the latest approved script through `fvdc_worker_get_approved_script` before generating audio.
 - A revision or rejection cannot reuse an older approval: the database RPC checks the latest approval decision and latest immutable script version on every read.
-- The Worker remains disabled by default.
-- No provider credentials, external media API calls, production migrations, deployments, or publishing actions are enabled by this source change.
-- The new migration must be applied only in disposable CI until a separate production migration authorization is obtained.
+- No production migrations, deployments, Worker activation, provider credentials, paid AI/media API calls, or publishing actions are enabled by this source change.
+- The migration must be applied only in disposable CI until separate explicit production migration authorization is obtained.
