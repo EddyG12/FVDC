@@ -29,6 +29,8 @@ if (providersReady && config.enabled && config.databaseUrl) {
   });
   const repository = new WorkerRepository(pool);
   handlers.set("script", createScriptHandler(repository, config, {
+    primaryProvider: config.aiPrimaryProvider,
+    fallbackProvider: config.aiFallbackProvider,
     openAiApiKey: config.openAiApiKey!,
     geminiApiKey: config.geminiApiKey!,
     openAiModel: config.openAiModel,
@@ -44,9 +46,8 @@ if (providersReady && config.enabled && config.databaseUrl) {
   process.once("SIGTERM", requestShutdown);
   await runtime.run();
   await pool.end();
+} else if (!config.enabled || !config.databaseUrl) {
+  logger.info("FVDC worker is safely disabled. Set FVDC_WORKER_ENABLED=true only after provisioning its dedicated database role.");
 } else {
   logger.info("Script handler is not registered: configure both provider keys and all four per-million token rates before enabling production generation.");
-  if (!config.enabled || !config.databaseUrl) {
-    logger.info("FVDC worker is safely disabled. Set FVDC_WORKER_ENABLED=true only after provisioning its dedicated database role.");
-  }
 }
