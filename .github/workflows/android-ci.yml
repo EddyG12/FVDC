@@ -6,6 +6,7 @@ on:
       - "android/**"
       - ".github/workflows/android-ci.yml"
       - "docs/ANDROID.md"
+      - "supabase/functions/fvdc-api/**"
   push:
     branches:
       - main
@@ -42,7 +43,7 @@ jobs:
       - name: Validate Android build configuration
         working-directory: android
         env:
-          FVDC_API_BASE_URL: https://api-ashy-iota-77.vercel.app
+          FVDC_API_BASE_URL: https://opcotqfcycuhdhtcrhar.supabase.co/functions/v1/fvdc-api
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
@@ -59,7 +60,7 @@ jobs:
       - name: Run unit tests and assemble configured debug APK
         working-directory: android
         env:
-          FVDC_API_BASE_URL: https://api-ashy-iota-77.vercel.app
+          FVDC_API_BASE_URL: https://opcotqfcycuhdhtcrhar.supabase.co/functions/v1/fvdc-api
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
