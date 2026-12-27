@@ -1,6 +1,9 @@
 import Fastify, { type FastifyInstance } from "fastify";
+import { loadConfig, type AppConfig } from "./config/env.js";
+import { registerAuthContext } from "./plugins/auth.js";
+import { registerProjectRoutes } from "./modules/projects/routes.js";
 
-export function buildApp(): FastifyInstance {
+export function buildApp(config: AppConfig = loadConfig()): FastifyInstance {
   const app = Fastify({
     logger: false,
   });
@@ -9,6 +12,9 @@ export function buildApp(): FastifyInstance {
     status: "ok",
     service: "fvdc-api",
   }));
+
+  registerAuthContext(app, config);
+  void registerProjectRoutes(app, config);
 
   return app;
 }
