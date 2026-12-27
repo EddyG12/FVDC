@@ -165,6 +165,9 @@ begin
     raise exception 'project_not_found' using errcode = 'P0002';
   end if;
 
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(v_owner::text || ':' || p_idempotency_key, 0)
+  );
   v_hash := md5(p_project_id::text || ':' || array_to_string(p_stages, ','));
   select * into v_existing from public.workflow_idempotency
     where owner_id = v_owner and idempotency_key = p_idempotency_key;
