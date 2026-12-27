@@ -15,6 +15,12 @@ const config: WorkerConfig = {
   aiPrimaryProvider: "openai",
   aiFallbackProvider: "gemini",
   aiSpendAlertThresholdsUsd: [10, 25, 50],
+  openAiModel: "gpt-4.1-mini",
+  geminiModel: "gemini-2.5-flash",
+  openAiInputCostPerMillionUsd: 0,
+  openAiOutputCostPerMillionUsd: 0,
+  geminiInputCostPerMillionUsd: 0,
+  geminiOutputCostPerMillionUsd: 0,
 };
 const logger: WorkerLogger = { info: () => undefined, error: () => undefined };
 
