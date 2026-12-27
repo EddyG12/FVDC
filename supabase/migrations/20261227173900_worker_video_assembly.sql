@@ -129,7 +129,8 @@ begin
   if found then
     if v_saved.source_script_version <> p_source_script_version
       or v_saved.storage_path <> p_storage_path
-      or v_saved.file_size_bytes <> p_file_size_bytes then
+      or v_saved.file_size_bytes <> p_file_size_bytes
+      or v_saved.content_version <> p_content_sha256 then
       raise exception 'video_output_version_conflict' using errcode = '23514';
     end if;
     return pg_catalog.jsonb_build_object('id', v_saved.id, 'content_version', v_saved.content_version);
