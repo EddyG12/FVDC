@@ -5,7 +5,7 @@ interface ClaimRow {
   task_id: string;
   run_id: string;
   task_type: string;
-  position: number;
+  task_position: number;
   attempt_count: number;
   max_attempts: number;
   lease_token: string;
@@ -26,7 +26,7 @@ export class WorkerRepository {
       task_id: row.task_id,
       run_id: row.run_id,
       task_type: row.task_type,
-      position: row.position,
+      position: row.task_position,
       attempt_count: row.attempt_count,
       max_attempts: row.max_attempts,
       lease_token: row.lease_token,
