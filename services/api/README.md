@@ -1,10 +1,10 @@
 # FVDC API
 
-The API retains the local health endpoint and provides an authenticated project-management foundation designed for a dedicated FVDC Supabase project. Supabase remains optional during local development; project routes return HTTP 503 until the FVDC-specific connection is configured.
+The API provides a local health endpoint and authenticated project-management routes designed for a dedicated FVDC Supabase project. Supabase remains optional during local development; project routes return HTTP 503 until the FVDC-specific connection is configured.
 
 ## Requirements
 
-- Node.js 20 or newer
+- Node.js 22
 - npm
 
 ## Local development
@@ -26,7 +26,7 @@ The API listens on `127.0.0.1:3000` by default. Keep the default local bind addr
 - `SUPABASE_URL`: URL of a dedicated FVDC Supabase project
 - `SUPABASE_ANON_KEY`: public/anon key for that same FVDC project
 
-Both Supabase values must be provided together, and the URL must use HTTPS. The API verifies bearer tokens with Supabase Auth and forwards the user's access token to the Supabase Data API so PostgreSQL Row Level Security remains the authorization boundary.
+Both Supabase values must be provided together, and the URL must use HTTPS. The API verifies bearer tokens with Supabase Auth and forwards the user's access token to the Supabase Data API so PostgreSQL Row Level Security remains the authorization boundary. Requests have a 10-second timeout, do not follow redirects, and are restricted to the projects REST resource.
 
 The API does not read, require, or accept a service-role key. Do not add privileged credentials to the client, API environment, or repository. Do not configure Supabase values until a dedicated FVDC project has been created and explicitly approved. Never reuse GEDDY credentials. Do not put real values in `.env.example`.
 
@@ -56,7 +56,9 @@ curl http://127.0.0.1:3000/health
 
 Expected response: `{"status":"ok","service":"fvdc-api"}`.
 
-## Checks
+## Automated checks
+
+From this directory:
 
 ```bash
 npm run typecheck
@@ -64,4 +66,15 @@ npm test
 npm run build
 ```
 
-The test suite covers the health endpoint, configuration validation, HTTP startup, and mocked project-route authentication and authorization boundaries. End-to-end persistence and cross-user RLS tests require an isolated Supabase test project and are not claimed as passing here. The CI workflow currently installs dependencies with npm; a committed lockfile is still outstanding before switching CI to `npm ci`.
+The regular suite uses mocked Supabase responses and does not prove live database persistence. An opt-in integration test checks project isolation between two real users and cleans up its test project. Run it only against a disposable, dedicated FVDC test project after its migration has been separately approved and applied.
+
+Set these environment variables only in the test process or a secure local environment:
+
+- `SUPABASE_URL`
+- `SUPABASE_ANON_KEY`
+- `FVDC_SUPABASE_TEST_USER_A_TOKEN`
+- `FVDC_SUPABASE_TEST_USER_B_TOKEN`
+
+Both test users must be authenticated users in the dedicated FVDC test project. The test creates a project as user A, confirms user B cannot list, read, update, or delete it, and removes the test project as user A. No service-role key is used. If the four variables are not present, the integration test is skipped.
+
+The CI workflow currently installs dependencies with npm. A committed lockfile is still outstanding before switching CI to `npm ci`.
