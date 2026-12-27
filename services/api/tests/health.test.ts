@@ -1,9 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildApp } from "../src/app.js";
+import vercelApp, { buildApp } from "../src/app.js";
 import { loadConfig } from "../src/config/env.js";
 
-test("GET /health returns service status", async () => {
+test("default Fastify export serves the health endpoint", async () => {
+  const response = await vercelApp.inject({
+    method: "GET",
+    url: "/health",
+  });
+
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(response.json(), {
+    status: "ok",
+    service: "fvdc-api",
+  });
+
+  await vercelApp.close();
+});
+
+test("GET /health returns service status from a separately built app", async () => {
   const app = buildApp();
 
   try {
