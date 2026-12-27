@@ -18,6 +18,10 @@ export interface WorkerConfig {
   openAiOutputCostPerMillionUsd: number;
   geminiInputCostPerMillionUsd: number;
   geminiOutputCostPerMillionUsd: number;
+  imageGenerationEnabled: boolean;
+  openAiImageModel: string;
+  supabaseUrl: string;
+  storageServiceRoleKey?: string;
 }
 
 function positiveInteger(value: string | undefined, fallback: number, maximum: number): number {
@@ -72,6 +76,15 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
     throw new Error("AI primary and fallback providers must be different.");
   }
 
+  const spendThresholdsUsd = spendThresholds(env.FVDC_AI_SPEND_ALERT_THRESHOLDS_USD);
+  const supabaseUrl = env.SUPABASE_URL?.trim().replace(/\/$/, "") ?? "";
+  if (supabaseUrl) {
+    const parsed = new URL(supabaseUrl);
+    if (parsed.protocol !== "https:" || parsed.origin !== supabaseUrl || parsed.pathname !== "/" || parsed.search || parsed.hash) {
+      throw new Error("SUPABASE_URL must be a valid HTTPS project origin.");
+    }
+  }
+
   return {
     databaseUrl,
     workerId: env.FVDC_WORKER_ID?.trim() || crypto.randomUUID(),
@@ -81,7 +94,7 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
     enabled: env.FVDC_WORKER_ENABLED === "true",
     aiPrimaryProvider,
     aiFallbackProvider,
-    aiSpendAlertThresholdsUsd: spendThresholds(env.FVDC_AI_SPEND_ALERT_THRESHOLDS_USD),
+    aiSpendAlertThresholdsUsd: spendThresholdsUsd,
     ...(env.OPENAI_API_KEY?.trim() ? { openAiApiKey: env.OPENAI_API_KEY.trim() } : {}),
     ...(env.GEMINI_API_KEY?.trim() ? { geminiApiKey: env.GEMINI_API_KEY.trim() } : {}),
     openAiModel: env.FVDC_OPENAI_MODEL?.trim() || "gpt-6-luna",
@@ -90,5 +103,11 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
     openAiOutputCostPerMillionUsd: costRate(env.FVDC_OPENAI_OUTPUT_USD_PER_MILLION, "FVDC_OPENAI_OUTPUT_USD_PER_MILLION"),
     geminiInputCostPerMillionUsd: costRate(env.FVDC_GEMINI_INPUT_USD_PER_MILLION, "FVDC_GEMINI_INPUT_USD_PER_MILLION"),
     geminiOutputCostPerMillionUsd: costRate(env.FVDC_GEMINI_OUTPUT_USD_PER_MILLION, "FVDC_GEMINI_OUTPUT_USD_PER_MILLION"),
+    imageGenerationEnabled: env.FVDC_IMAGE_GENERATION_ENABLED === "true",
+    openAiImageModel: env.FVDC_OPENAI_IMAGE_MODEL?.trim() || "gpt-image-1",
+    supabaseUrl,
+    ...(env.FVDC_STORAGE_SERVICE_ROLE_KEY?.trim()
+      ? { storageServiceRoleKey: env.FVDC_STORAGE_SERVICE_ROLE_KEY.trim() }
+      : {}),
   };
 }

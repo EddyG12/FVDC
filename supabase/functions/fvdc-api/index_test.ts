@@ -174,3 +174,88 @@ Deno.test("voice audio route rejects malformed workflow identifiers", async () =
   assertEquals(result.status, 400);
   assertEquals(storageCalls, 0);
 });
+
+Deno.test("visual metadata is returned only through the authenticated owner query", async () => {
+  const calls: string[] = [];
+  const handler = createHandler(ENV, async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/auth/v1/user")) return response({ id: "user-123" });
+    calls.push(url);
+    assertEquals(new Headers(init?.headers).get("authorization"), "Bearer valid-token");
+    if (url.includes("/rest/v1/workflow_approvals?")) {
+      return response([{ content_version: "approved-v3", decision: "approved" }]);
+    }
+    return response([{
+      id: "visual-1",
+      run_id: "11111111-1111-4111-8111-111111111111",
+      source_script_version: "approved-v3",
+      scene_number: 1,
+      heading: "Playa al amanecer",
+      content_type: "image/png",
+      file_name: "fvdc-escena-1.png",
+      file_size_bytes: 512,
+    }]);
+  });
+  const result = await handler(new Request(
+    "https://example.test/functions/v1/fvdc-api/workflow-runs/11111111-1111-4111-8111-111111111111/visuals",
+    { headers: { authorization: "Bearer valid-token" } },
+  ));
+  assertEquals(result.status, 200);
+  assertEquals(calls.length, 2);
+  assertStringIncludes(calls[1] ?? "", "/rest/v1/workflow_visual_outputs?");
+  const body = await result.json();
+  assertEquals(body.data[0].source_script_version, "approved-v3");
+});
+
+Deno.test("visual image route proxies private Storage bytes using the user's JWT", async () => {
+  const runId = "11111111-1111-4111-8111-111111111111";
+  const taskId = "22222222-2222-4222-8222-222222222222";
+  const png = new Uint8Array([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52,
+    0, 0, 0, 1, 0, 0, 0, 1,
+  ]);
+  const urls: string[] = [];
+  const handler = createHandler(ENV, async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/auth/v1/user")) return response({ id: "user-123" });
+    urls.push(url);
+    assertEquals(new Headers(init?.headers).get("authorization"), "Bearer valid-token");
+    if (url.includes("/rest/v1/workflow_approvals?")) {
+      return response([{ content_version: "approved-v3", decision: "approved" }]);
+    }
+    if (url.includes("/rest/v1/workflow_visual_outputs?")) {
+      return response([{
+        storage_path: `${runId}/${taskId}/scene-1.png`,
+        source_script_version: "approved-v3",
+        content_type: "image/png",
+        file_size_bytes: png.length,
+      }]);
+    }
+    return new Response(png, { status: 200, headers: { "content-type": "image/png" } });
+  });
+  const result = await handler(new Request(
+    `https://example.test/functions/v1/fvdc-api/workflow-runs/${runId}/visuals/1/image`,
+    { headers: { authorization: "Bearer valid-token" } },
+  ));
+  assertEquals(result.status, 200);
+  assertEquals(result.headers.get("content-type"), "image/png");
+  assertEquals(urls.length, 3);
+  assertStringIncludes(urls[2] ?? "", "/storage/v1/object/authenticated/fvdc-visuals/");
+  assertEquals(new Uint8Array(await result.arrayBuffer()), png);
+});
+
+Deno.test("visual image route rejects invalid scene numbers before Storage access", async () => {
+  let storageCalls = 0;
+  const handler = createHandler(ENV, async (input) => {
+    if (String(input).endsWith("/auth/v1/user")) return response({ id: "user-123" });
+    storageCalls += 1;
+    return response([]);
+  });
+  const result = await handler(new Request(
+    "https://example.test/functions/v1/fvdc-api/workflow-runs/11111111-1111-4111-8111-111111111111/visuals/99/image",
+    { headers: { authorization: "Bearer valid-token" } },
+  ));
+  assertEquals(result.status, 400);
+  assertEquals(storageCalls, 0);
+});

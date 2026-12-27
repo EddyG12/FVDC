@@ -21,6 +21,9 @@ const workerConfig: WorkerConfig = {
   openAiOutputCostPerMillionUsd: 1.6,
   geminiInputCostPerMillionUsd: 0.3,
   geminiOutputCostPerMillionUsd: 2.5,
+  imageGenerationEnabled: false,
+  openAiImageModel: "gpt-image-1",
+  supabaseUrl: "https://fvdc-test.supabase.co",
 };
 
 const task: ClaimedTask = {

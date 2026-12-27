@@ -51,9 +51,12 @@ This roadmap tracks the intended user journey and distinguishes source implement
 ## Stage 5 — Audiovisual production
 
 - [x] Generate a real local WAV narration from the latest explicitly approved script using eSpeak-NG; persist it by workflow, owner, task, and script version.
-- [x] Prepare ordered scene descriptions and visual prompts from the latest explicitly approved script (image generation remains pending).
+- [x] Generate up to eight real PNG scene images from the latest explicitly approved script through a separately gated Worker adapter; persist private Storage objects and owner-scoped metadata in source.
+- [x] Expose authenticated private scene-image retrieval and display generated scene previews in Android.
+- [ ] Apply the visual-image migration to live Supabase only after separate explicit production approval and migration reconciliation.
+- [ ] Configure image-provider and Storage credentials only after separate explicit authorization; paid image generation remains disabled by default.
 - [ ] Add animation or motion generation where appropriate.
-- [ ] Add Android audio playback/download controls for the persisted narration WAV.
+- [x] Add Android audio playback/download controls for the persisted narration WAV.
 - [ ] Build video assembly, subtitles, rendering, and durable output storage.
 - [ ] Add preview, feedback, and revision loops.
 - [ ] Add secure video download and verify completed outputs.
@@ -86,7 +89,7 @@ This roadmap tracks the intended user journey and distinguishes source implement
 
 - Main includes the script revision lifecycle integration from PR #29.
 - Android CI and API CI passed for the post-merge revision. PostgreSQL security and Worker lifecycle checks passed in the PR's disposable PostgreSQL environment.
-- The repository contains Android, API, Worker, workflow, script-generation, usage-accounting, and approval-gate source code.
+- The repository contains Android, API, Worker, workflow, script-generation, usage-accounting, approval-gate, local narration, and gated scene-image generation source code.
 - The live Supabase project is active and reachable. Its migration ledger currently reports two baseline entries named profiles_and_projects and workflow_orchestrator; the later repository migrations 004 through 008 are not recorded there.
 - The live schema audit found workflow tables and baseline worker functions, but did not find workflow_script_outputs, ai_usage_records, ai_usage_alerts, fvdc_request_script_revision, or fvdc_worker_record_ai_usage.
 - The live database therefore must not be treated as equivalent to the latest migration chain. Reconcile before applying anything.

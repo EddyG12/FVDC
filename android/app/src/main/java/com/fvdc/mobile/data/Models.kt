@@ -38,3 +38,15 @@ data class VoiceOutput(
     val durationSeconds: Double,
     val audioBytes: ByteArray,
 )
+
+data class VisualOutput(
+    val id: String,
+    val runId: String,
+    val sourceScriptVersion: String,
+    val sceneNumber: Int,
+    val heading: String,
+    val contentType: String,
+    val fileName: String,
+    val fileSizeBytes: Int,
+    val imageBytes: ByteArray,
+)

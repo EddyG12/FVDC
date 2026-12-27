@@ -78,6 +78,32 @@ class FvdcApi(
         )
     }
 
+    suspend fun visualOutputs(runId: String): List<VisualOutput> = withContext(Dispatchers.IO) {
+        val array = getData("/workflow-runs/$runId/visuals") as? JSONArray ?: JSONArray()
+        (0 until array.length()).map { index ->
+            val item = array.getJSONObject(index)
+            val sceneNumber = item.optInt("scene_number")
+            if (sceneNumber !in 1..8) throw IOException("La referencia de escena visual no es válida.")
+            val imageBytes = getBytes("/workflow-runs/$runId/visuals/$sceneNumber/image")
+            val pngSignature = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
+            if (imageBytes.size < 24 || imageBytes.size > 5 * 1024 * 1024 ||
+                !imageBytes.copyOfRange(0, 8).contentEquals(pngSignature)) {
+                throw IOException("La imagen de escena recibida no es válida.")
+            }
+            VisualOutput(
+                id = item.optString("id"),
+                runId = item.optString("run_id", runId),
+                sourceScriptVersion = item.optString("source_script_version"),
+                sceneNumber = sceneNumber,
+                heading = item.optString("heading"),
+                contentType = item.optString("content_type", "image/png"),
+                fileName = item.optString("file_name", "fvdc-escena-$sceneNumber.png"),
+                fileSizeBytes = item.optInt("file_size_bytes"),
+                imageBytes = imageBytes,
+            )
+        }
+    }
+
     suspend fun createWorkflow(
         projectId: String,
         idempotencyKey: String,
@@ -108,7 +134,38 @@ class FvdcApi(
     }
 
     private suspend fun getData(path: String): Any = execute(path, "GET", null)
+    private suspend fun getBytes(path: String): ByteArray = withContext(Dispatchers.IO) {
+        check(config.apiBaseUrl.startsWith("https://")) { "Configura una URL HTTPS para la API de FVDC." }
+        val firstToken = auth.currentTokens()?.accessToken
+            ?: throw IOException("La sesión ha caducado. Inicia sesión nuevamente.")
+        var response = performBytes(path, firstToken)
+        if (response.first == 401 && auth.refreshSession()) {
+            val refreshed = auth.currentTokens()?.accessToken
+                ?: throw IOException("No se pudo renovar la sesión.")
+            response = performBytes(path, refreshed)
+        }
+        val (status, bytes) = response
+        if (status !in 200..299) throw IOException("La API no pudo recuperar la imagen (HTTP $status).")
+        bytes
+    }
     private suspend fun postData(path: String, body: JSONObject): Any = execute(path, "POST", body)
+
+    private fun performBytes(path: String, accessToken: String): Pair<Int, ByteArray> {
+        val request = Request.Builder()
+            .url("${config.apiBaseUrl}$path")
+            .header("Authorization", "Bearer $accessToken")
+            .header("Accept", "image/png")
+            .get()
+            .build()
+        http.newCall(request).execute().use { response ->
+            val bytes = response.body?.bytes() ?: ByteArray(0)
+            if (response.isSuccessful && response.header("Content-Type")?.substringBefore(";") != "image/png") {
+                throw IOException("La API devolvió un formato de imagen inesperado.")
+            }
+            if (bytes.size > 5 * 1024 * 1024) throw IOException("La imagen supera el tamaño permitido.")
+            return response.code to bytes
+        }
+    }
 
     private suspend fun execute(path: String, method: String, body: JSONObject?): Any {
         check(config.apiBaseUrl.startsWith("https://")) { "Configura una URL HTTPS para la API de FVDC." }

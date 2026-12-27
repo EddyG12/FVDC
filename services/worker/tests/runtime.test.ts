@@ -21,6 +21,9 @@ const config: WorkerConfig = {
   openAiOutputCostPerMillionUsd: 0,
   geminiInputCostPerMillionUsd: 0,
   geminiOutputCostPerMillionUsd: 0,
+  imageGenerationEnabled: false,
+  openAiImageModel: "gpt-image-1",
+  supabaseUrl: "https://fvdc-test.supabase.co",
 };
 const logger: WorkerLogger = { info: () => undefined, error: () => undefined };
 
