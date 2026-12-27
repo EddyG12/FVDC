@@ -47,7 +47,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $fvdc_voice$
 declare
   v_task public.workflow_tasks%rowtype;
   v_approval public.workflow_approvals%rowtype;
@@ -134,7 +134,7 @@ begin
     'duration_seconds', v_saved.duration_seconds
   );
 end;
-$;
+$fvdc_voice$;
 
 revoke all on function public.fvdc_worker_save_voice_output(uuid, uuid, text, text, integer, bytea)
   from public, anon, authenticated;
