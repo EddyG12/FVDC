@@ -84,6 +84,8 @@ test("workflow creation rejects sequences that bypass mandatory approval gates",
     const invalidStages = [
       ["voice", "assembly"],
       ["script", "voice"],
+      ["script", "assembly"],
+      ["script", "voice", "assembly"],
       ["assembly", "script"],
       ["script", "visuals", "voice", "assembly"],
     ];
