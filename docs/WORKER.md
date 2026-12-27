@@ -71,8 +71,8 @@ Required worker environment:
 - `FVDC_GEMINI_OUTPUT_USD_PER_MILLION`
 
 Optional model settings:
-- `FVDC_OPENAI_MODEL` (default `gpt-4.1-mini`)
-- `FVDC_GEMINI_MODEL` (default `gemini-2.5-flash`)
+- `FVDC_OPENAI_MODEL` (default `gpt-6-luna`)
+- `FVDC_GEMINI_MODEL` (default `gemini-3.8-flash`)
 
 Token prices must be set from the provider's current pricing for the selected model. The worker does not assume pricing and will not register the generation handler when any rate is missing or zero. Provider keys belong only in the worker's secret manager, never in Android, the API, Git history, or logs.
 
