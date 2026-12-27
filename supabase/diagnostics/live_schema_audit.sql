@@ -1,9 +1,9 @@
--- FVDC live schema inventory.
--- READ ONLY: this file contains SELECT statements only. It does not apply migrations,
+-- FVDC live schema and migration preflight inventory.
+-- READ ONLY: SELECT statements only. This file does not apply migrations,
 -- create/alter/drop objects, change data, or enable the Worker.
--- Run in the SQL editor for the dedicated FVDC Supabase project only.
+-- Run only in the dedicated FVDC Supabase project.
 
--- 1) Confirm that the migration ledger is available and inspect its recorded entries.
+-- 1) Migration ledger: show the exact entries recorded in this database.
 select
   to_regclass('supabase_migrations.schema_migrations') as migration_ledger_relation;
 
@@ -11,15 +11,44 @@ select version, name
 from supabase_migrations.schema_migrations
 order by version;
 
--- 2) Inventory the core and later-stage tables expected by the repository.
+-- Compare the complete repository migration chain with the live ledger.
+with expected(version, name) as (
+  values
+    ('20261227171841', 'profiles_and_projects'),
+    ('20261227172822', 'workflow_orchestrator'),
+    ('20261227172900', 'workflow_brief'),
+    ('20261227173000', 'ai_usage_monitoring'),
+    ('20261227173100', 'ai_usage_monitoring_concurrency'),
+    ('20261227173200', 'script_generation_and_approval_gate'),
+    ('20261227173300', 'script_revision_lifecycle'),
+    ('20261227173400', 'restrict_approval_trigger_rpc'),
+    ('20261227173500', 'restrict_script_trigger_rpcs')
+)
+select
+  e.version,
+  e.name,
+  m.version is not null as recorded_in_live_ledger,
+  case
+    when m.version is null then 'NOT_RECORDED'
+    when m.name is distinct from e.name then 'NAME_MISMATCH'
+    else 'RECORDED'
+  end as ledger_status
+from expected e
+left join supabase_migrations.schema_migrations m
+  on m.version = e.version
+order by e.version;
+
+-- 2) Inventory required tables and their presence.
 with expected(table_name) as (
   values
     ('profiles'),
     ('projects'),
+    ('workflows'),
     ('workflow_runs'),
     ('workflow_tasks'),
-    ('workflow_approvals'),
     ('workflow_events'),
+    ('workflow_approvals'),
+    ('workflow_idempotency'),
     ('workflow_script_outputs'),
     ('ai_usage_records'),
     ('ai_usage_alerts')
@@ -30,7 +59,7 @@ select
 from expected e
 order by e.table_name;
 
--- 3) Inspect Row Level Security status for existing workflow and AI tables.
+-- 3) Inspect RLS status on all expected application tables.
 select
   c.relname as table_name,
   c.relrowsecurity as rls_enabled,
@@ -40,19 +69,14 @@ join pg_namespace n on n.oid = c.relnamespace
 where n.nspname = 'public'
   and c.relkind in ('r', 'p')
   and c.relname in (
-    'profiles',
-    'projects',
-    'workflow_runs',
-    'workflow_tasks',
-    'workflow_approvals',
-    'workflow_events',
-    'workflow_script_outputs',
-    'ai_usage_records',
-    'ai_usage_alerts'
+    'profiles', 'projects', 'workflows', 'workflow_runs',
+    'workflow_tasks', 'workflow_events', 'workflow_approvals',
+    'workflow_idempotency', 'workflow_script_outputs',
+    'ai_usage_records', 'ai_usage_alerts'
   )
 order by c.relname;
 
--- 4) List policies on the relevant tables, including their commands and predicates.
+-- 4) List ownership policies and their predicates.
 select
   schemaname,
   tablename,
@@ -65,19 +89,15 @@ select
 from pg_policies
 where schemaname = 'public'
   and tablename in (
-    'profiles',
-    'projects',
-    'workflow_runs',
-    'workflow_tasks',
-    'workflow_approvals',
-    'workflow_events',
-    'workflow_script_outputs',
-    'ai_usage_records',
-    'ai_usage_alerts'
+    'profiles', 'projects', 'workflows', 'workflow_runs',
+    'workflow_tasks', 'workflow_events', 'workflow_approvals',
+    'workflow_idempotency', 'workflow_script_outputs',
+    'ai_usage_records', 'ai_usage_alerts'
   )
 order by tablename, policyname;
 
--- 5) Inventory important API/Worker functions by name and exact argument signature.
+-- 5) Inspect important API/Worker functions, SECURITY DEFINER status,
+-- search_path settings, and direct EXECUTE privileges.
 select
   p.proname as function_name,
   pg_get_function_identity_arguments(p.oid) as identity_arguments,
@@ -89,16 +109,20 @@ select
     when exists (select 1 from pg_roles where rolname = 'fvdc_worker')
       then has_function_privilege('fvdc_worker', p.oid, 'EXECUTE')
     else false
-  end as worker_can_execute
+  end as worker_can_execute,
+  has_function_privilege('postgres', p.oid, 'EXECUTE') as postgres_can_execute
 from pg_proc p
 join pg_namespace n on n.oid = p.pronamespace
 where n.nspname = 'public'
   and p.proname in (
     'fvdc_create_workflow_run',
     'fvdc_submit_workflow_approval',
+    'fvdc_sync_run_after_approval',
     'fvdc_worker_claim',
     'fvdc_worker_complete',
     'fvdc_worker_heartbeat',
+    'fvdc_worker_fail',
+    'fvdc_worker_recover_expired',
     'fvdc_worker_record_ai_usage',
     'fvdc_worker_get_script_output',
     'fvdc_worker_save_script_output',
@@ -108,7 +132,8 @@ where n.nspname = 'public'
   )
 order by p.proname, identity_arguments;
 
--- 6) Inspect triggers that control task and approval lifecycle transitions.
+-- 6) Inspect the relevant trigger definitions. The approval trigger must
+-- remain installed after direct EXECUTE privileges are revoked from API roles.
 select
   tbl.relname as table_name,
   trg.tgname as trigger_name,
@@ -118,13 +143,26 @@ join pg_class tbl on tbl.oid = trg.tgrelid
 join pg_namespace n on n.oid = tbl.relnamespace
 where n.nspname = 'public'
   and not trg.tgisinternal
-  and tbl.relname in ('workflow_approvals', 'workflow_tasks')
+  and tbl.relname in ('workflow_approvals', 'workflow_tasks', 'workflow_runs')
 order by tbl.relname, trg.tgname;
 
--- 7) Check whether the dedicated Worker role exists and whether it can log in.
+-- 7) Check the dedicated Worker role without enabling it.
 select
   rolname,
   rolcanlogin,
-  rolinherit
+  rolinherit,
+  rolsuper
 from pg_roles
 where rolname = 'fvdc_worker';
+
+-- 8) Snapshot existing business-record counts. This is read-only and helps
+-- confirm that a later approved migration did not reset existing data.
+select 'projects' as table_name, count(*)::bigint as row_count
+from public.projects
+union all
+select 'workflow_runs', count(*)::bigint from public.workflow_runs
+union all
+select 'workflow_tasks', count(*)::bigint from public.workflow_tasks
+union all
+select 'workflow_approvals', count(*)::bigint from public.workflow_approvals
+order by table_name;
