@@ -10,23 +10,60 @@ export interface ProjectRecord {
   updated_at: string;
 }
 
+const REQUEST_TIMEOUT_MS = 10_000;
+
+function configuredProjectUrl(config: AppConfig): string {
+  if (!config.supabaseUrl || !config.supabaseAnonKey) {
+    throw new Error("Supabase is not configured.");
+  }
+  return config.supabaseUrl;
+}
+
+function projectEndpoint(baseUrl: string, path: string): URL {
+  if (!path || path.startsWith("/") || path.includes("\\")) {
+    throw new Error("Invalid Supabase project endpoint.");
+  }
+
+  const endpoint = new URL(path, `${baseUrl}/rest/v1/`);
+  if (
+    endpoint.origin !== baseUrl ||
+    !endpoint.pathname.startsWith("/rest/v1/projects") ||
+    endpoint.hash
+  ) {
+    throw new Error("Invalid Supabase project endpoint.");
+  }
+
+  return endpoint;
+}
+
 export async function verifyAccessToken(
   config: AppConfig,
   token: string,
 ): Promise<string | null> {
-  if (!config.supabaseUrl || !config.supabaseAnonKey) return null;
+  if (!config.supabaseUrl || !config.supabaseAnonKey || !token.trim()) return null;
 
   const response = await fetch(`${config.supabaseUrl}/auth/v1/user`, {
+    method: "GET",
     headers: {
       apikey: config.supabaseAnonKey,
       authorization: `Bearer ${token}`,
+      accept: "application/json",
     },
-    signal: AbortSignal.timeout(10_000),
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 
   if (!response.ok) return null;
-  const user = (await response.json()) as { id?: unknown };
-  return typeof user.id === "string" ? user.id : null;
+
+  let user: { id?: unknown };
+  try {
+    user = (await response.json()) as { id?: unknown };
+  } catch {
+    return null;
+  }
+
+  return typeof user.id === "string" && user.id.length > 0 ? user.id : null;
 }
 
 export async function supabaseRequest<T>(
@@ -35,24 +72,26 @@ export async function supabaseRequest<T>(
   path: string,
   init: RequestInit = {},
 ): Promise<T> {
-  if (!config.supabaseUrl || !config.supabaseAnonKey) {
-    throw new Error("Supabase is not configured.");
-  }
+  const baseUrl = configuredProjectUrl(config);
+  if (!token.trim()) throw new Error("A user access token is required.");
 
+  const endpoint = projectEndpoint(baseUrl, path);
   const headers = new Headers(init.headers);
-  headers.set("apikey", config.supabaseAnonKey);
+  headers.set("apikey", config.supabaseAnonKey!);
   headers.set("authorization", `Bearer ${token}`);
+  headers.set("accept", "application/json");
   if (init.body !== undefined) headers.set("content-type", "application/json");
 
-  const response = await fetch(`${config.supabaseUrl}/rest/v1/${path}`, {
+  const response = await fetch(endpoint, {
     ...init,
     headers,
-    signal: AbortSignal.timeout(10_000),
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 
   if (!response.ok) {
-    const detail = await response.text();
-    throw new Error(`Supabase request failed (${response.status}): ${detail.slice(0, 300)}`);
+    throw new Error(`Supabase request failed with HTTP ${response.status}.`);
   }
 
   if (response.status === 204) return undefined as T;
