@@ -137,7 +137,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_owner uuid := auth.uid();
   v_hash text;
@@ -215,7 +215,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_owner uuid := auth.uid();
   v_approval public.workflow_approvals%rowtype;
