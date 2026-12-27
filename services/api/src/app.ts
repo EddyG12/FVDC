@@ -23,13 +23,11 @@ export function buildApp(config: AppConfig = loadConfig()): FastifyInstance {
 }
 
 const app = buildApp();
-let appReady: Promise<void> | undefined;
 
 export default async function handler(
   request: IncomingMessage,
   response: ServerResponse,
 ): Promise<void> {
-  appReady ??= app.ready();
-  await appReady;
+  await app.ready();
   app.server.emit("request", request, response);
 }
