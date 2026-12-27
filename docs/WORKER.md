@@ -22,7 +22,7 @@ Implemented lifecycle operations:
 - Request keys make usage recording idempotent per task.
 - Monthly alert thresholds default to USD 10, 25, and 50. Alerts are persisted once per owner/month/threshold and emitted to Worker operational logs.
 - Configure `FVDC_AI_PRIMARY_PROVIDER`, `FVDC_AI_FALLBACK_PROVIDER`, and `FVDC_AI_SPEND_ALERT_THRESHOLDS_USD`.
-- The current Worker still has no production handlers or provider adapters; this layer does not make provider calls.
+- The script handler and OpenAI/Gemini adapters are implemented in feature branch PR #28. They remain inactive until the worker is enabled and the database login, provider keys, model prices, and persistent hosting are provisioned.
 
 ## Runtime configuration
 
@@ -40,7 +40,8 @@ Never commit database credentials or provider API keys. Use the hosting environm
 - No migration in this change is applied to the live FVDC Supabase project.
 - No Worker database credential or provider key is created or configured.
 - No hosting provider is provisioned.
-- No production AI/media/publishing handlers are included.
+- Script generation code is present in PR #28; it has not been deployed or activated in production.
+- No media assembly or publishing handlers are included.
 - An absent handler is never claimed; the process remains idle.
 - Approval gates remain mandatory and publication does not execute.
 
