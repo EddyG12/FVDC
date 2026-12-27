@@ -50,21 +50,20 @@ export function loadConfig(
   const supabasePublishableKey =
     env.SUPABASE_PUBLISHABLE_KEY?.trim() || env.SUPABASE_ANON_KEY?.trim();
 
-  if (Boolean(supabaseUrl) !== Boolean(supabasePublishableKey)) {
-    throw new Error(
-      "SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY (or legacy SUPABASE_ANON_KEY) must be configured together.",
-    );
-  }
-
-  const normalizedSupabaseUrl = supabaseUrl
-    ? readSupabaseUrl(supabaseUrl)
+  const supabaseIsConfigured = Boolean(supabaseUrl && supabasePublishableKey);
+  const normalizedSupabaseUrl = supabaseIsConfigured
+    ? readSupabaseUrl(supabaseUrl!)
     : undefined;
 
   return {
     host: env.HOST?.trim() || "127.0.0.1",
     port: readPort(env.PORT),
     logLevel: env.LOG_LEVEL?.trim() || "info",
-    ...(normalizedSupabaseUrl ? { supabaseUrl: normalizedSupabaseUrl } : {}),
-    ...(supabasePublishableKey ? { supabasePublishableKey } : {}),
+    ...(normalizedSupabaseUrl && supabasePublishableKey
+      ? {
+          supabaseUrl: normalizedSupabaseUrl,
+          supabasePublishableKey,
+        }
+      : {}),
   };
 }

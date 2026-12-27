@@ -34,6 +34,55 @@ test("loadConfig uses safe local defaults", () => {
   });
 });
 
+test("loadConfig disables Supabase when only the project URL is present", () => {
+  assert.deepEqual(loadConfig({
+    SUPABASE_URL: "https://fvdc-test.supabase.co",
+  }), {
+    host: "127.0.0.1",
+    port: 3000,
+    logLevel: "info",
+  });
+});
+
+test("loadConfig disables Supabase when only a publishable key is present", () => {
+  assert.deepEqual(loadConfig({
+    SUPABASE_PUBLISHABLE_KEY: "test-publishable-key",
+  }), {
+    host: "127.0.0.1",
+    port: 3000,
+    logLevel: "info",
+  });
+});
+
+test("health remains available while protected services report incomplete Supabase configuration", async () => {
+  const app = buildApp(loadConfig({
+    SUPABASE_URL: "https://fvdc-test.supabase.co",
+  }));
+
+  try {
+    const healthResponse = await app.inject({
+      method: "GET",
+      url: "/health",
+    });
+    const projectsResponse = await app.inject({
+      method: "GET",
+      url: "/projects",
+    });
+
+    assert.equal(healthResponse.statusCode, 200);
+    assert.deepEqual(healthResponse.json(), {
+      status: "ok",
+      service: "fvdc-api",
+    });
+    assert.equal(projectsResponse.statusCode, 503);
+    assert.deepEqual(projectsResponse.json(), {
+      error: "Project service is not configured.",
+    });
+  } finally {
+    await app.close();
+  }
+});
+
 test("loadConfig rejects invalid ports", () => {
   assert.throws(
     () => loadConfig({ PORT: "70000" }),
@@ -41,14 +90,7 @@ test("loadConfig rejects invalid ports", () => {
   );
 });
 
-test("loadConfig requires Supabase URL and publishable key together", () => {
-  assert.throws(
-    () => loadConfig({ SUPABASE_URL: "https://fvdc-test.supabase.co" }),
-    /must be configured together/,
-  );
-});
-
-test("loadConfig rejects insecure Supabase URLs", () => {
+test("loadConfig rejects insecure Supabase URLs when both settings are present", () => {
   assert.throws(
     () => loadConfig({
       SUPABASE_URL: "http://fvdc-test.supabase.co",
