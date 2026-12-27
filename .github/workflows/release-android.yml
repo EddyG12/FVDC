@@ -1,0 +1,121 @@
+name: Publish Android APK Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_run_id:
+        description: "Successful Android CI run ID containing fvdc-android-debug"
+        required: true
+        default: "52120267581"
+        type: string
+      tag_name:
+        description: "New release tag (must not already exist)"
+        required: true
+        default: "v0.1.0"
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: android-release-${{ inputs.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish verified Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Validate source Android CI run
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          TAG_NAME: ${{ inputs.tag_name }}
+        run: |
+          set -euo pipefail
+
+          if ! [[ "$SOURCE_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::source_run_id must contain only digits."
+            exit 1
+          fi
+
+          if ! [[ "$TAG_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9.-]+)?$ ]]; then
+            echo "::error::tag_name must be a semantic version tag beginning with v."
+            exit 1
+          fi
+
+          RUN_JSON="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID")"
+          CONCLUSION="$(jq -r '.conclusion // ""' <<< "$RUN_JSON")"
+          WORKFLOW_NAME="$(jq -r '.name // ""' <<< "$RUN_JSON")"
+          HEAD_SHA="$(jq -r '.head_sha // ""' <<< "$RUN_JSON")"
+          HEAD_BRANCH="$(jq -r '.head_branch // ""' <<< "$RUN_JSON")"
+
+          if [[ "$CONCLUSION" != "success" || "$WORKFLOW_NAME" != "Android CI" || -z "$HEAD_SHA" ]]; then
+            echo "::error::Source run must be a successful Android CI run."
+            exit 1
+          fi
+
+          if [[ "$HEAD_BRANCH" != "main" ]]; then
+            echo "::error::Only APKs built from main can be published."
+            exit 1
+          fi
+
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            echo "::error::A GitHub Release with this tag already exists; refusing to overwrite it."
+            exit 1
+          fi
+
+          if git ls-remote --exit-code --tags "https://github.com/$GITHUB_REPOSITORY.git" "refs/tags/$TAG_NAME" >/dev/null 2>&1; then
+            echo "::error::The tag already exists; choose a new tag."
+            exit 1
+          fi
+
+          echo "head_sha=$HEAD_SHA" >> "$GITHUB_OUTPUT"
+          echo "source_run_id=$SOURCE_RUN_ID" >> "$GITHUB_OUTPUT"
+
+      - name: Download existing Android CI artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: fvdc-android-debug
+          path: downloaded-apk
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ steps.source.outputs.source_run_id }}
+
+      - name: Verify and prepare APK asset
+        run: |
+          set -euo pipefail
+          APK_PATH="$(find downloaded-apk -type f -name 'app-debug.apk' -print -quit)"
+          if [[ -z "$APK_PATH" || ! -s "$APK_PATH" ]]; then
+            echo "::error::The source artifact does not contain a non-empty app-debug.apk."
+            exit 1
+          fi
+
+          mkdir -p release-assets
+          cp "$APK_PATH" release-assets/fvdc-android.apk
+          sha256sum release-assets/fvdc-android.apk | tee release-assets/SHA256SUMS.txt
+          test -s release-assets/fvdc-android.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.tag_name }}
+          target_commitish: ${{ steps.source.outputs.head_sha }}
+          name: FVDC Android ${{ inputs.tag_name }}
+          body: |
+            APK publicada desde una compilación Android CI aprobada de `main`.
+
+            - Ejecución de origen: ${{ steps.source.outputs.source_run_id }}
+            - Commit de origen: ${{ steps.source.outputs.head_sha }}
+            - Archivo: `fvdc-android.apk`
+            - SHA-256: consultar `SHA256SUMS.txt`
+
+            Esta publicación reutiliza el artefacto validado; no recompila ni vuelve a firmar la aplicación.
+          files: |
+            release-assets/fvdc-android.apk
+            release-assets/SHA256SUMS.txt
+          fail_on_unmatched_files: true
+          make_latest: true
