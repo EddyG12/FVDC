@@ -5,7 +5,9 @@ import { WorkerRepository } from "./repository.js";
 import { WorkerRuntime } from "./runtime.js";
 import { createScriptHandler } from "./script-handler.js";
 import { createVoiceAudioHandler } from "./voice-handler.js";
-import { createVisualsPlanHandler } from "./production-plans.js";
+import { createVisualsImageHandler } from "./visuals-handler.js";
+import { OpenAiImageGenerator } from "./image-generator.js";
+import { SupabaseVisualStorage } from "./visual-storage.js";
 import type { TaskHandler, WorkerLogger } from "./types.js";
 
 const config = loadWorkerConfig();
@@ -33,7 +35,18 @@ if (config.enabled && config.databaseUrl) {
   const repository = new WorkerRepository(pool);
 
   handlers.set("voice", createVoiceAudioHandler(repository, new EspeakAudioSynthesizer()));
-  handlers.set("visuals", createVisualsPlanHandler(repository));
+
+  if (config.imageGenerationEnabled && config.openAiApiKey
+    && config.supabaseUrl && config.storageServiceRoleKey) {
+    handlers.set("visuals", createVisualsImageHandler(
+      repository,
+      new OpenAiImageGenerator(config.openAiApiKey, config.openAiImageModel),
+      new SupabaseVisualStorage(config.supabaseUrl, config.storageServiceRoleKey),
+    ));
+    logger.info("Visual image generation is configured and enabled.");
+  } else {
+    logger.info("Visual tasks remain pending: image generation is disabled or its provider/storage credentials are not configured.");
+  }
 
   if (providersReady) {
     handlers.set("script", createScriptHandler(repository, config, {
@@ -52,7 +65,7 @@ if (config.enabled && config.databaseUrl) {
     logger.info("Script handler is not registered: provider credentials and all four positive token-price settings are required.");
   }
 
-  logger.info("Local eSpeak-NG voice synthesis is registered; visual planning remains deterministic and media-provider-free.");
+  logger.info("Local eSpeak-NG voice synthesis is registered; visual generation requires explicit opt-in and remains disabled by default.");
   const runtime = new WorkerRuntime(repository, handlers, config, logger);
   const requestShutdown = () => runtime.stop();
   process.once("SIGINT", requestShutdown);
