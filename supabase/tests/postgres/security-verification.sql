@@ -9,7 +9,8 @@ declare
   v_required_tables text[] := array[
     'workflows', 'workflow_runs', 'workflow_tasks',
     'workflow_events', 'workflow_approvals', 'workflow_idempotency',
-    'ai_usage_records', 'ai_usage_alerts', 'workflow_script_outputs'
+    'ai_usage_records', 'ai_usage_alerts', 'workflow_script_outputs',
+    'workflow_visual_outputs'
   ];
 begin
   foreach v_table in array v_required_tables loop
@@ -61,6 +62,17 @@ begin
     or not has_function_privilege('fvdc_worker',
       'public.fvdc_worker_save_script_output(uuid,uuid,text,text,text,text,bigint,bigint,numeric,numeric[])', 'EXECUTE') then
     raise exception 'dedicated worker role is missing script persistence privileges';
+  end if;
+
+  if has_function_privilege('anon',
+    'public.fvdc_worker_save_visual_output(uuid,uuid,text,integer,text,text,text,integer)', 'EXECUTE')
+    or has_function_privilege('authenticated',
+      'public.fvdc_worker_save_visual_output(uuid,uuid,text,integer,text,text,text,integer)', 'EXECUTE') then
+    raise exception 'only the dedicated worker role may save scene images';
+  end if;
+  if not has_function_privilege('fvdc_worker',
+    'public.fvdc_worker_save_visual_output(uuid,uuid,text,integer,text,text,text,integer)', 'EXECUTE') then
+    raise exception 'dedicated worker role is missing visual persistence privilege';
   end if;
 
   if has_function_privilege('anon',
@@ -250,6 +262,15 @@ begin
     v_script_task_id, v_run_id, '11111111-1111-4111-8111-111111111111',
     'A valid test script with enough content to meet the minimum storage requirement and support review.',
     'script-v1', 'openai', 'test-model', 1, 1, 0, pg_catalog.clock_timestamp()
+  );
+
+  insert into public.workflow_visual_outputs(
+    task_id, run_id, owner_id, source_script_version, scene_number, heading,
+    content_type, file_name, storage_path, file_size_bytes
+  ) values (
+    v_script_task_id, v_run_id, '11111111-1111-4111-8111-111111111111',
+    'script-v1', 1, 'Owner A private scene', 'image/png', 'fvdc-escena-1.png',
+    v_run_id::text || '/' || v_script_task_id::text || '/scene-1.png', 24
   );
 
   begin
@@ -467,6 +488,13 @@ begin
   where owner_id = '11111111-1111-4111-8111-111111111111';
   if v_visible <> 0 then
     raise exception 'RLS leak: user B can read user A script outputs';
+  end if;
+
+  select count(*) into v_visible
+  from public.workflow_visual_outputs
+  where owner_id = '11111111-1111-4111-8111-111111111111';
+  if v_visible <> 0 then
+    raise exception 'RLS leak: user B can read user A scene image metadata';
   end if;
 end;
 $$;
