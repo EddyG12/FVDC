@@ -172,7 +172,7 @@ class FvdcApi(
             response = performBytes(path, refreshed, accept, maxBytes)
         }
         val (status, bytes) = response
-        if (status !in 200..299) throw IOException("La API no pudo recuperar la imagen (HTTP $status).")
+        if (status !in 200..299) throw IOException("La API no pudo recuperar el archivo multimedia (HTTP $status).")
         bytes
     }
     private suspend fun postData(path: String, body: JSONObject): Any = execute(path, "POST", body)
