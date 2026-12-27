@@ -87,24 +87,18 @@ class AuthRepository(
             .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
 
-        try {
-            http.newCall(request).execute().use { response ->
-                val text = response.body?.string().orEmpty()
-                if (!response.isSuccessful) {
-                    throw IOException(authenticationError(response.code, text))
-                }
-                return if (text.isBlank()) JSONObject() else JSONObject(text)
-            }
+        val response = try {
+            http.newCall(request).execute()
         } catch (error: IOException) {
-            if (error.message?.startsWith("No se pudo conectar con Supabase.") == true ||
-                error.message?.startsWith("Correo o contraseña incorrectos.") == true ||
-                error.message?.startsWith("El correo electrónico aún no está confirmado.") == true ||
-                error.message?.startsWith("Demasiados intentos.") == true ||
-                error.message?.startsWith("El servicio de autenticación no está disponible.") == true
-            ) {
-                throw error
-            }
             throw IOException("No se pudo conectar con Supabase. Comprueba tu conexión e inténtalo de nuevo.", error)
+        }
+
+        response.use {
+            val text = it.body?.string().orEmpty()
+            if (!it.isSuccessful) {
+                throw IOException(authenticationError(it.code, text))
+            }
+            return if (text.isBlank()) JSONObject() else JSONObject(text)
         }
     }
 
