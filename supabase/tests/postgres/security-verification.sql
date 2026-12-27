@@ -36,6 +36,14 @@ begin
     'public.fvdc_create_workflow_run(uuid,text,text[])', 'EXECUTE') then
     raise exception 'authenticated must execute workflow creation RPC';
   end if;
+  if has_function_privilege('anon',
+    'public.fvdc_create_workflow_run(uuid,text,text[],text)', 'EXECUTE') then
+    raise exception 'anon must not execute brief workflow creation RPC';
+  end if;
+  if not has_function_privilege('authenticated',
+    'public.fvdc_create_workflow_run(uuid,text,text[],text)', 'EXECUTE') then
+    raise exception 'authenticated must execute brief workflow creation RPC';
+  end if;
 
   if has_function_privilege('anon',
     'public.fvdc_worker_claim(text,text[],integer)', 'EXECUTE')
@@ -89,6 +97,10 @@ declare
   v_second jsonb;
   v_run_id uuid;
   v_conflict_detected boolean := false;
+  v_brief_first jsonb;
+  v_brief_repeat jsonb;
+  v_brief_changed jsonb;
+  v_brief_payload jsonb;
 begin
   perform set_config('request.jwt.claim.sub',
     '11111111-1111-4111-8111-111111111111', true);
@@ -140,6 +152,40 @@ begin
 
   if v_first->>'id' is distinct from v_second->>'id' then
     raise exception 'repeated idempotency key created a second run';
+  end if;
+
+  v_brief_first := public.fvdc_create_workflow_run(
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    'ci-brief-idempotency-01',
+    array['script', 'assembly'],
+    'Create an educational short video about ocean conservation.'
+  );
+  v_brief_repeat := public.fvdc_create_workflow_run(
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    'ci-brief-idempotency-01',
+    array['script', 'assembly'],
+    'Create an educational short video about ocean conservation.'
+  );
+  if v_brief_first->>'id' is distinct from v_brief_repeat->>'id' then
+    raise exception 'same brief and idempotency key created a duplicate run';
+  end if;
+
+  select payload into v_brief_payload
+  from public.workflow_tasks
+  where run_id = (v_brief_first->>'id')::uuid and task_type = 'script';
+  if v_brief_payload->>'brief' is distinct from
+    'Create an educational short video about ocean conservation.' then
+    raise exception 'production brief was not persisted on the script task';
+  end if;
+
+  v_brief_changed := public.fvdc_create_workflow_run(
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    'ci-brief-idempotency-01',
+    array['script', 'assembly'],
+    'Create a different educational short video about recycling.'
+  );
+  if v_brief_first->>'id' = v_brief_changed->>'id' then
+    raise exception 'changed brief incorrectly reused the original workflow run';
   end if;
 
   v_run_id := (v_first->>'id')::uuid;
