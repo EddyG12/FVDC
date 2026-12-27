@@ -331,6 +331,7 @@ begin
   end;
 
   -- A valid script version permits video approval and records its source version.
+  update public.workflow_runs set status = 'waiting_approval' where id = v_run_id;
   perform public.fvdc_submit_workflow_approval(
     v_run_id, 'script', 'script-v2', 'approved', null
   );
