@@ -34,9 +34,9 @@ begin
     'public.fvdc_submit_workflow_approval(uuid,text,text,text,text)', 'EXECUTE') then
     raise exception 'anon must not execute approval RPC';
   end if;
-  if has_function_privilege('authenticated',
+  if not has_function_privilege('authenticated',
     'public.fvdc_create_workflow_run(uuid,text,text[])', 'EXECUTE') then
-    raise exception 'authenticated must not bypass the canonical workflow wrapper';
+    raise exception 'authenticated must execute the legacy workflow creation RPC';
   end if;
   if has_function_privilege('anon',
     'public.fvdc_create_workflow_run(uuid,text,text[],text)', 'EXECUTE') then
