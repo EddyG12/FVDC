@@ -43,6 +43,27 @@ export async function registerWorkflowRoutes(
     }
   });
 
+  app.get<{ Params: RunParams }>("/workflow-runs/:id/status", {
+    schema: {
+      params: { type: "object", required: ["id"], properties: { id: { type: "string", format: "uuid" } } },
+    },
+  }, async (request, reply) => {
+    try {
+      const accessToken = token(request);
+      const runId = encodeURIComponent(request.params.id);
+      const [runs, tasks, events, approvals] = await Promise.all([
+        supabaseRequest<Array<Record<string, unknown>>>(config, accessToken, "workflow_runs?select=id,workflow_id,project_id,status,correlation_id,created_at,updated_at&id=eq." + runId + "&limit=1"),
+        supabaseRequest<Array<Record<string, unknown>>>(config, accessToken, "workflow_tasks?select=id,task_type,position,status,attempt_count,max_attempts,available_at,updated_at,completed_at,last_error&run_id=eq." + runId + "&order=position.asc"),
+        supabaseRequest<Array<Record<string, unknown>>>(config, accessToken, "workflow_events?select=id,event_type,payload,created_at&run_id=eq." + runId + "&order=created_at.asc&limit=200"),
+        supabaseRequest<Array<Record<string, unknown>>>(config, accessToken, "workflow_approvals?select=id,approval_type,content_version,decision,destination,decided_at,created_at&run_id=eq." + runId + "&order=created_at.asc"),
+      ]);
+      if (!runs[0]) return reply.code(404).send({ error: "Workflow run not found." });
+      return reply.send({ data: { run: runs[0], tasks, events, approvals } });
+    } catch {
+      return reply.code(502).send({ error: "Could not load workflow progress." });
+    }
+  });
+
   app.get<{ Params: RunParams }>("/workflow-runs/:id/script", {
     schema: {
       params: {
@@ -103,7 +124,7 @@ export async function registerWorkflowRoutes(
           brief: { type: "string", minLength: 10, maxLength: 5000 },
           stages: {
             type: "array",
-            minItems: 2,
+            minItems: 4,
             maxItems: 4,
             uniqueItems: true,
             items: { type: "string", enum: ["script", "voice", "visuals", "assembly"] },
@@ -116,12 +137,10 @@ export async function registerWorkflowRoutes(
     if (request.body.brief.trim().length < 10 || request.body.brief.trim().length > 5000) {
       return reply.code(400).send({ error: "Production brief must contain between 10 and 5000 non-whitespace characters." });
     }
-    if (stages[0] !== "script" || stages[stages.length - 1] !== "assembly") {
-      return reply.code(400).send({ error: "Workflow must begin with script and end with assembly for mandatory human approvals." });
-    }
-    if (stages.includes("voice") && stages.includes("visuals")
-      && stages.indexOf("voice") > stages.indexOf("visuals")) {
-      return reply.code(400).send({ error: "Workflow stages must follow the production order." });
+    const canonicalStages = ["script", "voice", "visuals", "assembly"];
+    if (stages.length !== canonicalStages.length
+      || stages.some((stage, index) => stage !== canonicalStages[index])) {
+      return reply.code(400).send({ error: "FVDC requires the complete production sequence: script, voice, visuals, assembly." });
     }
 
     try {
