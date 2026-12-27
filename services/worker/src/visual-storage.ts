@@ -29,7 +29,7 @@ export class SupabaseVisualStorage {
           "cache-control": "3600",
           "x-upsert": "true",
         },
-        body: Buffer.from(bytes),
+        body: Uint8Array.from(bytes),
         signal,
         redirect: "error",
       },
