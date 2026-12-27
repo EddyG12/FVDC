@@ -314,14 +314,20 @@ begin
     v_run_id, 'script', 'script-v1', 'rejected', null
   );
 
-  -- A later rejection must revoke the earlier approval for the same version.
-  -- This assertion currently exposes the historical-approval bug in migration 002.
+  -- Rejection must stop the run and revoke the earlier approval.
+  if (select status from public.workflow_runs where id = v_run_id) <> 'failed' then
+    raise exception 'rejected script did not stop the workflow';
+  end if;
+
+  -- Even if an operator attempts to reopen the gate, the rejected script
+  -- cannot authorize final-video approval.
+  update public.workflow_runs set status = 'waiting_approval' where id = v_run_id;
   begin
     perform public.fvdc_submit_workflow_approval(
       v_run_id, 'final_video', 'video-v1', 'approved', null
     );
     raise exception 'SECURITY REGRESSION: rejected script still allowed final-video approval';
-  exception when check_violation or no_data_found then
+  exception when check_violation then
     null;
   end;
 
