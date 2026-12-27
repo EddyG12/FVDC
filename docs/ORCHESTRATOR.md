@@ -1,13 +1,15 @@
 # FVDC — Orchestrator foundation
 
-## Implemented in this stage
+## Implemented
 
 - Authenticated API endpoints to create and list workflow runs.
 - Workflow creation delegates to one PostgreSQL RPC transaction so the workflow, run, ordered tasks, audit event, and idempotency record are committed together.
 - Supported initial stages: `script`, `voice`, `visuals`, and `assembly`.
 - Idempotency is scoped to the authenticated owner. Reusing a key with a different project or stage list is rejected.
 - Run-state transition rules and bounded retry-delay calculation are isolated in a domain module.
-- Human approval records are bound to a content version. Script, final-video, and publication approvals are separate gates. Final-video approval requires an approved script; publication approval requires an approved final video and an explicit destination.
+- Human approval records are separate for `script`, `final_video`, and `publication`.
+- The latest decision governs each approval gate. A later rejection invalidates an earlier approval.
+- A final-video approval records the exact source script version. Publication is blocked if the video is no longer based on the latest approved script version.
 - Publication approval records a decision only. It does not publish or call a social platform.
 
 ## API
@@ -18,11 +20,22 @@
 
 Every endpoint requires a verified Supabase user access token. The API forwards that token with the FVDC publishable key; ownership is checked by PostgreSQL RLS and the RPC's explicit authenticated-owner checks.
 
+## Verification record
+
+The migrations were executed against a disposable PostgreSQL 16 service in GitHub Actions, not against the FVDC Supabase project.
+
+- PostgreSQL migration/security run `52097573208`: success.
+- API CI run `52097573153`: success.
+- Post-merge API CI run `52097744049`: success.
+- Regression assertions cover schema/RLS presence, selected grants, anonymous RPC denial, authenticated RPC access, idempotent workflow creation, conflicting reuse of an idempotency key, rejection invalidating prior script/video approvals, and stale source-script version blocking publication.
+
+These results validate the migration and assertions in the disposable test database. They do not establish live Supabase authentication, persistence, RPC execution, or RLS behavior.
+
 ## Boundaries and pending work
 
-- This migration is source code only. It has not been applied to the Supabase project.
-- No live database, RLS, authentication, idempotency, or RPC behavior has been verified against Supabase yet.
-- A persistent worker, safe task claiming/leases, task execution, retry scheduling, cancellation endpoints, and automatic state advancement are not implemented in this stage.
-- The approval RPC records a decision only while the run is in `waiting_approval`. A future worker/control-plane transition must set that state only after producing and freezing the corresponding content version.
+- The migrations are source code in the repository and have **not** been applied to the Supabase project.
+- No live database, RLS, authentication, idempotency, or RPC behavior has been verified against Supabase.
+- A persistent worker, safe task claiming/leases, task execution, retry scheduling, cancellation endpoints, and automatic state advancement are not implemented.
+- A future worker/control-plane transition must set `waiting_approval` only after producing and freezing the corresponding content version.
 - No AI/media provider, queue, storage bucket, external service, or social publishing integration is connected.
 - Publication always remains a separate human-approved action and is not executed by this API.
