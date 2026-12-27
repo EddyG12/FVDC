@@ -636,7 +636,7 @@ private fun VoiceOutputCard(
                 }
             }
             audioFile = file
-            player = MediaPlayer().apply {
+            val createdPlayer = MediaPlayer().apply {
                 setOnPreparedListener { prepared = true }
                 setOnCompletionListener {
                     playing = false
@@ -650,8 +650,9 @@ private fun VoiceOutputCard(
                 }
                 setDataSource(file.absolutePath)
             }
-            session = VoicePlaybackSession(file, player)
-            player.prepareAsync()
+            player = createdPlayer
+            session = VoicePlaybackSession(file, createdPlayer)
+            createdPlayer.prepareAsync()
         } catch (error: Exception) {
             player?.release()
             audioFile?.delete()
