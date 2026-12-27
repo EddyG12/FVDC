@@ -45,6 +45,14 @@ begin
     v_task.task_id, 'ci-worker-a', v_task.lease_token, 30
   ) then raise exception 'valid heartbeat did not renew the lease'; end if;
 
+  if public.fvdc_worker_complete(
+    v_task.task_id, 'ci-worker-a', pg_catalog.gen_random_uuid(), '{}'::jsonb
+  ) then raise exception 'completion accepted an invalid lease token'; end if;
+
+  if public.fvdc_worker_complete(
+    v_task.task_id, 'different-worker', v_task.lease_token, '{}'::jsonb
+  ) then raise exception 'completion accepted a different worker identity'; end if;
+
   if not public.fvdc_worker_complete(
     v_task.task_id, 'ci-worker-a', v_task.lease_token, '{"artifact":"script-v1"}'::jsonb
   ) then raise exception 'valid task completion was rejected'; end if;
@@ -103,7 +111,7 @@ begin
   v_run := public.fvdc_create_workflow_run(
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
     'worker-recovery-key-002',
-    array['script']
+    array['script', 'assembly']
   );
   v_run_id := (v_run->>'id')::uuid;
   select * into v_task

@@ -53,8 +53,8 @@ export async function registerWorkflowRoutes(
           idempotency_key: { type: "string", minLength: 8, maxLength: 160 },
           stages: {
             type: "array",
-            minItems: 1,
-            maxItems: 8,
+            minItems: 2,
+            maxItems: 4,
             uniqueItems: true,
             items: { type: "string", enum: ["script", "voice", "visuals", "assembly"] },
           },
@@ -62,6 +62,15 @@ export async function registerWorkflowRoutes(
       },
     },
   }, async (request, reply) => {
+    const stages = request.body.stages;
+    if (stages[0] !== "script" || stages[stages.length - 1] !== "assembly") {
+      return reply.code(400).send({ error: "Workflow must begin with script and end with assembly for mandatory human approvals." });
+    }
+    if (stages.includes("voice") && stages.includes("visuals")
+      && stages.indexOf("voice") > stages.indexOf("visuals")) {
+      return reply.code(400).send({ error: "Workflow stages must follow the production order." });
+    }
+
     try {
       const run = await supabaseRequest<Record<string, unknown>>(
         config,

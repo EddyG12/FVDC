@@ -37,6 +37,31 @@ begin
     raise exception 'authenticated must execute workflow creation RPC';
   end if;
 
+  if has_function_privilege('anon',
+    'public.fvdc_worker_claim(text,text[],integer)', 'EXECUTE')
+    or has_function_privilege('authenticated',
+      'public.fvdc_worker_claim(text,text[],integer)', 'EXECUTE') then
+    raise exception 'only the dedicated worker role may execute worker claim';
+  end if;
+  if has_table_privilege('fvdc_worker', 'public.workflow_tasks', 'SELECT')
+    or has_table_privilege('fvdc_worker', 'public.workflow_tasks', 'INSERT')
+    or has_table_privilege('fvdc_worker', 'public.workflow_tasks', 'UPDATE')
+    or has_table_privilege('fvdc_worker', 'public.workflow_tasks', 'DELETE') then
+    raise exception 'worker role must use lifecycle functions, not direct task table access';
+  end if;
+  if not has_function_privilege('fvdc_worker',
+    'public.fvdc_worker_claim(text,text[],integer)', 'EXECUTE')
+    or not has_function_privilege('fvdc_worker',
+      'public.fvdc_worker_heartbeat(uuid,text,uuid,integer)', 'EXECUTE')
+    or not has_function_privilege('fvdc_worker',
+      'public.fvdc_worker_complete(uuid,text,uuid,jsonb)', 'EXECUTE')
+    or not has_function_privilege('fvdc_worker',
+      'public.fvdc_worker_fail(uuid,text,uuid,text,integer)', 'EXECUTE')
+    or not has_function_privilege('fvdc_worker',
+      'public.fvdc_worker_recover_expired(integer)', 'EXECUTE') then
+    raise exception 'dedicated worker role is missing lifecycle execution privileges';
+  end if;
+
   if has_table_privilege('authenticated', 'public.workflow_tasks', 'INSERT')
     or has_table_privilege('authenticated', 'public.workflow_tasks', 'UPDATE')
     or has_table_privilege('authenticated', 'public.workflow_events', 'INSERT')
@@ -67,6 +92,40 @@ declare
 begin
   perform set_config('request.jwt.claim.sub',
     '11111111-1111-4111-8111-111111111111', true);
+
+  -- Production flows cannot omit or reorder the human approval gates.
+  begin
+    perform public.fvdc_create_workflow_run(
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      'ci-missing-script-001',
+      array['voice', 'assembly']
+    );
+    raise exception 'SECURITY REGRESSION: workflow without script gate was accepted';
+  exception when sqlstate '22023' then
+    null;
+  end;
+
+  begin
+    perform public.fvdc_create_workflow_run(
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      'ci-missing-assembly-001',
+      array['script', 'voice']
+    );
+    raise exception 'SECURITY REGRESSION: workflow without assembly gate was accepted';
+  exception when sqlstate '22023' then
+    null;
+  end;
+
+  begin
+    perform public.fvdc_create_workflow_run(
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      'ci-reordered-gates-001',
+      array['assembly', 'script']
+    );
+    raise exception 'SECURITY REGRESSION: reordered approval gates were accepted';
+  exception when sqlstate '22023' then
+    null;
+  end;
 
   v_first := public.fvdc_create_workflow_run(
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
