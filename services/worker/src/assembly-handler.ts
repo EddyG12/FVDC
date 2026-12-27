@@ -8,6 +8,22 @@ export function createAssemblyHandler(repository: WorkerRepository, storage: Sup
   return async ({ task, signal }) => {
     const script = await repository.getApprovedScript(task.run_id);
     if (!script) throw new Error("latest_script_version_not_approved");
+    const existing = await repository.getVideoOutput(task.task_id);
+    if (existing) {
+      if (existing.source_script_version !== script.content_version) {
+        throw new Error("video_output_script_version_mismatch");
+      }
+      return {
+        kind: "final_video",
+        videoOutputId: existing.id,
+        sourceScriptVersion: existing.source_script_version,
+        contentVersion: existing.content_version,
+        durationSeconds: Number(existing.duration_seconds),
+        fileSizeBytes: existing.file_size_bytes,
+        contentType: "video/mp4",
+        reused: true,
+      };
+    }
     const assets = await repository.getAssemblyInputs(task.run_id, script.content_version);
     if (!assets || assets.voice.source_script_version !== script.content_version
       || assets.visuals.length === 0
