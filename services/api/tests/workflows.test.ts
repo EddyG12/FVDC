@@ -244,3 +244,65 @@ test("script output is returned only through the authenticated owner-scoped Supa
     }
   });
 });
+
+
+test("script revision requests call the owner-authenticated RPC", async () => {
+  const calls: Array<{ url: string; headers: Headers; body: string }> = [];
+  await withFetchMock(async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/auth/v1/user")) return jsonResponse({ id: USER_ID });
+    calls.push({
+      url,
+      headers: new Headers(init?.headers),
+      body: String(init?.body),
+    });
+    return jsonResponse({
+      run_id: "33333333-3333-4333-8333-333333333333",
+      task_id: "66666666-6666-4666-8666-666666666666",
+      revision: 2,
+      status: "pending",
+    });
+  }, async () => {
+    const server = app();
+    try {
+      const response = await server.inject({
+        method: "POST",
+        url: "/workflow-runs/33333333-3333-4333-8333-333333333333/script/revisions",
+        headers: { authorization: `Bearer ${ACCESS_TOKEN}` },
+      });
+      assert.equal(response.statusCode, 202);
+      assert.equal(response.json().data.revision, 2);
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0]?.url, "https://fvdc-test.supabase.co/rest/v1/rpc/fvdc_request_script_revision");
+      assert.equal(calls[0]?.headers.get("authorization"), `Bearer ${ACCESS_TOKEN}`);
+      assert.equal(calls[0]?.headers.get("apikey"), PUBLISHABLE_KEY);
+      assert.deepEqual(JSON.parse(calls[0]?.body ?? "{}"), {
+        p_run_id: "33333333-3333-4333-8333-333333333333",
+      });
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+test("script revision endpoint rejects requests when the database gate is not satisfied", async () => {
+  await withFetchMock(async (input) => {
+    if (String(input).endsWith("/auth/v1/user")) return jsonResponse({ id: USER_ID });
+    return jsonResponse({ message: "latest_script_decision_must_be_rejected" }, 409);
+  }, async () => {
+    const server = app();
+    try {
+      const response = await server.inject({
+        method: "POST",
+        url: "/workflow-runs/33333333-3333-4333-8333-333333333333/script/revisions",
+        headers: { authorization: `Bearer ${ACCESS_TOKEN}` },
+      });
+      assert.equal(response.statusCode, 409);
+      assert.deepEqual(response.json(), {
+        error: "A script revision can be requested only after the latest script version is rejected.",
+      });
+    } finally {
+      await server.close();
+    }
+  });
+});

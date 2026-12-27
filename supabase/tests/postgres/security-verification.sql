@@ -231,17 +231,12 @@ begin
 
   insert into public.workflow_script_outputs(
     task_id, run_id, owner_id, content, content_version, provider, model,
-    input_tokens, output_tokens, estimated_cost_usd
-  ) values
-    (v_script_task_id, v_run_id, '11111111-1111-4111-8111-111111111111',
-     'A valid test script with enough content to meet the minimum storage requirement and support review.',
-     'script-v1', 'openai', 'test-model', 1, 1, 0),
-    (v_script_task_id, v_run_id, '11111111-1111-4111-8111-111111111111',
-     'A second immutable test script revision with enough content to meet the minimum storage requirement.',
-     'script-v2', 'openai', 'test-model', 1, 1, 0),
-    (v_script_task_id, v_run_id, '11111111-1111-4111-8111-111111111111',
-     'A third immutable test script revision with enough content to meet the minimum storage requirement.',
-     'script-v3', 'gemini', 'fallback-model', 1, 1, 0);
+    input_tokens, output_tokens, estimated_cost_usd, created_at
+  ) values (
+    v_script_task_id, v_run_id, '11111111-1111-4111-8111-111111111111',
+    'A valid test script with enough content to meet the minimum storage requirement and support review.',
+    'script-v1', 'openai', 'test-model', 1, 1, 0, pg_catalog.clock_timestamp()
+  );
 
   v_usage := public.fvdc_worker_record_ai_usage(
     v_script_task_id, 'script-request-1', 'openai', 'test-model',
@@ -319,8 +314,14 @@ begin
     v_run_id, 'script', 'script-v1', 'rejected', null
   );
 
-  -- A later rejection must revoke the earlier approval for the same version.
-  -- This assertion currently exposes the historical-approval bug in migration 002.
+  -- Rejection must stop the run and revoke the earlier approval.
+  if (select status from public.workflow_runs where id = v_run_id) <> 'failed' then
+    raise exception 'rejected script did not stop the workflow';
+  end if;
+
+  -- Even if an operator attempts to reopen the gate, the rejected script
+  -- cannot authorize final-video approval.
+  update public.workflow_runs set status = 'waiting_approval' where id = v_run_id;
   begin
     perform public.fvdc_submit_workflow_approval(
       v_run_id, 'final_video', 'video-v1', 'approved', null
@@ -331,6 +332,15 @@ begin
   end;
 
   -- A valid script version permits video approval and records its source version.
+  -- Publish the next immutable script revision only when the test reaches that revision.
+  insert into public.workflow_script_outputs(
+    task_id, run_id, owner_id, content, content_version, provider, model,
+    input_tokens, output_tokens, estimated_cost_usd, created_at
+  ) values (
+    v_script_task_id, v_run_id, '11111111-1111-4111-8111-111111111111',
+    'A second immutable test script revision with enough content to meet the minimum storage requirement.',
+    'script-v2', 'openai', 'test-model', 1, 1, 0, pg_catalog.clock_timestamp()
+  );
   update public.workflow_runs set status = 'waiting_approval' where id = v_run_id;
   perform public.fvdc_submit_workflow_approval(
     v_run_id, 'script', 'script-v2', 'approved', null
@@ -362,6 +372,14 @@ begin
     v_run_id, 'final_video', 'video-v3', 'approved', null
   );
   update public.workflow_runs set status = 'waiting_approval' where id = v_run_id;
+  insert into public.workflow_script_outputs(
+    task_id, run_id, owner_id, content, content_version, provider, model,
+    input_tokens, output_tokens, estimated_cost_usd, created_at
+  ) values (
+    v_script_task_id, v_run_id, '11111111-1111-4111-8111-111111111111',
+    'A third immutable test script revision with enough content to meet the minimum storage requirement.',
+    'script-v3', 'gemini', 'fallback-model', 1, 1, 0, pg_catalog.clock_timestamp()
+  );
   perform public.fvdc_submit_workflow_approval(
     v_run_id, 'script', 'script-v3', 'approved', null
   );

@@ -203,6 +203,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
             WorkflowScreen(
                 projects = projects,
                 workflows = workflows,
+                loading = loading,
                 projectId = workflowProjectId,
                 brief = workflowBrief,
                 selectedRun = selectedRun,
@@ -248,6 +249,27 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                             message = error.message ?: "No se pudo crear la ejecución."
                         } finally {
                             loading = false
+                        }
+                    }
+                },
+                onRequestScriptRevision = {
+                    val run = selectedRun
+                    if (run != null) {
+                        scope.launch {
+                            loading = true
+                            message = ""
+                            try {
+                                api.requestScriptRevision(run.id)
+                                workflows = api.workflows()
+                                selectedRun = workflows.firstOrNull { it.id == run.id }
+                                selectedScript = null
+                                contentVersion = ""
+                                message = "Nueva versión solicitada. Deberá generarse y aprobarse manualmente."
+                            } catch (error: Exception) {
+                                message = error.message ?: "No se pudo solicitar una nueva versión del guion."
+                            } finally {
+                                loading = false
+                            }
                         }
                     }
                 },
@@ -398,6 +420,7 @@ private fun ProjectScreen(
 private fun WorkflowScreen(
     projects: List<Project>,
     workflows: List<WorkflowRun>,
+    loading: Boolean,
     projectId: String,
     brief: String,
     selectedRun: WorkflowRun?,
@@ -412,6 +435,7 @@ private fun WorkflowScreen(
     onContentVersionChange: (String) -> Unit,
     onDestinationChange: (String) -> Unit,
     onCreateWorkflow: () -> Unit,
+    onRequestScriptRevision: () -> Unit,
     onSubmitApproval: (String) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -465,6 +489,18 @@ private fun WorkflowScreen(
                 Text(scriptOutput.content, style = MaterialTheme.typography.bodyMedium)
             } else {
                 Text("El guion todavía no está disponible. Se mostrará aquí cuando el worker termine la generación.", style = MaterialTheme.typography.bodySmall)
+            }
+            if (selectedRun.status == "failed" && scriptOutput != null) {
+                Text(
+                    "El flujo está detenido. Si el guion fue rechazado, puedes solicitar una nueva versión; se exigirá otra aprobación manual.",
+                    color = MaterialTheme.colorScheme.secondary,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                OutlinedButton(
+                    onClick = onRequestScriptRevision,
+                    enabled = !loading,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Solicitar nueva versión del guion") }
             }
             val approvalGateOpen = approvalType == "script" &&
                 selectedRun.status == "waiting_approval" && scriptOutput != null
