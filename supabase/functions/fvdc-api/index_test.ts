@@ -241,7 +241,7 @@ Deno.test("visual image route proxies private Storage bytes using the user's JWT
   assertEquals(result.status, 200);
   assertEquals(result.headers.get("content-type"), "image/png");
   assertEquals(urls.length, 3);
-  assertStringIncludes(urls[1] ?? "", "/storage/v1/object/authenticated/fvdc-visuals/");
+  assertStringIncludes(urls[2] ?? "", "/storage/v1/object/authenticated/fvdc-visuals/");
   assertEquals(new Uint8Array(await result.arrayBuffer()), png);
 });
 
