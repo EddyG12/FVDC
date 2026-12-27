@@ -7,7 +7,9 @@ import { createScriptHandler } from "./script-handler.js";
 import { createVoiceAudioHandler } from "./voice-handler.js";
 import { createVisualsImageHandler } from "./visuals-handler.js";
 import { OpenAiImageGenerator } from "./image-generator.js";
-import { SupabaseVisualStorage } from "./visual-storage.js";\nimport { createAssemblyHandler } from "./assembly-handler.js";\nimport { SupabaseVideoStorage } from "./video-storage.js";
+import { SupabaseVisualStorage } from "./visual-storage.js";
+import { createAssemblyHandler } from "./assembly-handler.js";
+import { SupabaseVideoStorage } from "./video-storage.js";
 import type { TaskHandler, WorkerLogger } from "./types.js";
 
 const config = loadWorkerConfig();
