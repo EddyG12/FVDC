@@ -13,11 +13,11 @@ import javax.crypto.spec.GCMParameterSpec
 
 data class SessionTokens(val accessToken: String, val refreshToken: String)
 
-class SecureTokenStore(context: Context) {
+class SecureTokenStore(context: Context) : SessionTokenStorage {
     private val preferences = context.getSharedPreferences("fvdc_secure_session", Context.MODE_PRIVATE)
     private val keyAlias = "fvdc_session_key"
 
-    fun save(tokens: SessionTokens) {
+    override fun save(tokens: SessionTokens) {
         val payload = JSONObject()
             .put("access", tokens.accessToken)
             .put("refresh", tokens.refreshToken)
@@ -33,7 +33,7 @@ class SecureTokenStore(context: Context) {
         }
     }
 
-    fun read(): SessionTokens? {
+    override fun read(): SessionTokens? {
         val encoded = preferences.getString("session", null) ?: return null
         return try {
             val combined = Base64.decode(encoded, Base64.NO_WRAP)
@@ -49,7 +49,7 @@ class SecureTokenStore(context: Context) {
         }
     }
 
-    fun clear() {
+    override fun clear() {
         preferences.edit().remove("session").commit()
     }
 
