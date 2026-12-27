@@ -3,16 +3,17 @@
 This roadmap describes intended work. A stage is complete only after its implementation and verification are recorded.
 
 ## Stage 1 — Foundation
-- Confirm technology stack and repository conventions.
-- Add application workspace structure.
-- Add formatting, linting, type checks, and baseline tests.
-- Establish reviewed pull-request workflow and branch protection where supported.
+- [x] Confirm technology stack and repository conventions.
+- [x] Add API workspace structure.
+- [x] Add type checks and baseline automated tests.
+- [ ] Establish reviewed pull-request workflow and branch protection where supported.
 
 ## Stage 2 — Identity and data
 - [x] Add versioned SQL migration for profiles and projects with owner-scoped Row Level Security.
 - [x] Add bearer-token verification and project CRUD API routes.
+- [x] Keep Supabase configuration optional until a dedicated project is approved.
 - [ ] Provision a dedicated FVDC Supabase project only after explicit approval.
-- [ ] Apply the migration to the dedicated project.
+- [ ] Apply the migration to the dedicated project after review and explicit approval.
 - [ ] Verify authentication, persistence, and cross-user isolation against the real database.
 
 ## Stage 3 — API and orchestration
@@ -48,10 +49,10 @@ This roadmap describes intended work. A stage is complete only after its impleme
 - Document release and rollback procedures.
 
 ## Current implementation status
-- Backend: TypeScript, Fastify 5, Node.js 22 in CI.
-- `GET /health` remains available.
-- Project CRUD routes require a valid Supabase bearer token and use the caller's token for RLS enforcement.
-- SQL migration source exists for `profiles` and `projects`.
-- No Supabase project is connected and no migration has been applied.
+- Backend foundation: TypeScript, Fastify 5, Node.js 22 in CI.
+- `GET /health` is implemented and covered by automated tests.
+- Project CRUD routes require a valid Supabase bearer token and forward the caller's token for RLS enforcement.
+- SQL migration source exists for `profiles` and `projects`; it has not been applied.
+- No Supabase project is connected, and no real database or cross-user RLS test has been performed.
 - No workflow engine, worker, AI/media provider, social integration, web client, Android client, or deployment is implemented.
-- npm lockfile generation and GitHub branch-protection administration remain outstanding.
+- A reproducible npm lockfile and GitHub branch-protection administration remain outstanding.

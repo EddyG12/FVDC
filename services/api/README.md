@@ -1,6 +1,6 @@
 # FVDC API
 
-The API retains the local health endpoint and adds an authenticated project-management foundation backed by a dedicated Supabase project. Supabase remains optional during local development; project routes return HTTP 503 until the FVDC-specific connection is configured.
+The API retains the local health endpoint and provides an authenticated project-management foundation designed for a dedicated FVDC Supabase project. Supabase remains optional during local development; project routes return HTTP 503 until the FVDC-specific connection is configured.
 
 ## Requirements
 
@@ -12,7 +12,7 @@ The API retains the local health endpoint and adds an authenticated project-mana
 From this directory:
 
 ```bash
-npm install
+npm install --no-audit --no-fund
 npm run dev
 ```
 
@@ -26,9 +26,9 @@ The API listens on `127.0.0.1:3000` by default. Keep the default local bind addr
 - `SUPABASE_URL`: URL of a dedicated FVDC Supabase project
 - `SUPABASE_ANON_KEY`: public/anon key for that same FVDC project
 
-Both Supabase values must be provided together. The API verifies bearer tokens with Supabase Auth and forwards the user's access token to the Supabase Data API so PostgreSQL Row Level Security remains the authorization boundary. The service-role key is neither required nor accepted by this implementation.
+Both Supabase values must be provided together, and the URL must use HTTPS. The API verifies bearer tokens with Supabase Auth and forwards the user's access token to the Supabase Data API so PostgreSQL Row Level Security remains the authorization boundary.
 
-Do not configure these values until a dedicated FVDC Supabase project has been created and explicitly approved. Never reuse GEDDY credentials. Do not put real values in `.env.example`.
+The API does not read, require, or accept a service-role key. Do not add privileged credentials to the client, API environment, or repository. Do not configure Supabase values until a dedicated FVDC project has been created and explicitly approved. Never reuse GEDDY credentials. Do not put real values in `.env.example`.
 
 ## Project API
 
@@ -59,9 +59,9 @@ Expected response: `{"status":"ok","service":"fvdc-api"}`.
 ## Checks
 
 ```bash
-npm test
 npm run typecheck
+npm test
 npm run build
 ```
 
-The test suite covers the health endpoint, configuration validation, HTTP startup, and the project routes' unconfigured/unauthenticated boundaries. End-to-end persistence and cross-user RLS tests require an isolated Supabase test project and are not claimed as passing here.
+The test suite covers the health endpoint, configuration validation, HTTP startup, and mocked project-route authentication and authorization boundaries. End-to-end persistence and cross-user RLS tests require an isolated Supabase test project and are not claimed as passing here. The CI workflow currently installs dependencies with npm; a committed lockfile is still outstanding before switching CI to `npm ci`.
