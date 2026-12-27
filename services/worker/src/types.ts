@@ -87,3 +87,18 @@ export interface WorkerLogger {
   info(message: string, fields?: Record<string, unknown>): void;
   error(message: string, fields?: Record<string, unknown>): void;
 }
+
+export interface AssemblyVoiceRecord {
+  source_script_version: string;
+  duration_seconds: number;
+  audio_bytes: Buffer;
+}
+export interface AssemblyVisualRecord {
+  source_script_version: string;
+  heading: string;
+  storage_path: string;
+}
+export interface AssemblyInputs {
+  voice: AssemblyVoiceRecord;
+  visuals: AssemblyVisualRecord[];
+}
