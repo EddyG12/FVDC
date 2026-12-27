@@ -376,6 +376,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                                 selectedScript = null
                                 selectedVoice = null
                                 selectedVisuals = emptyList()
+                                selectedVideo = null
                                 contentVersion = ""
                                 message = "Nueva versión solicitada. Deberá generarse y aprobarse manualmente."
                             } catch (error: Exception) {
@@ -615,7 +616,6 @@ private fun WorkflowScreen(
                 Text("Imágenes de las escenas", style = MaterialTheme.typography.titleMedium)
                 visualOutputs.forEach { output -> VisualOutputCard(output) }
             }
-            if (finalVideo != null) FinalVideoCard(finalVideo) { onDownloadVideo(finalVideo) }
             if (finalVideo != null) FinalVideoCard(finalVideo) { onDownloadVideo(finalVideo) }
             if (selectedRun.status == "failed" && scriptOutput != null) {
                 Text(
