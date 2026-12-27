@@ -54,6 +54,7 @@ create table if not exists public.workflow_approvals (
   approval_type text not null check (approval_type in ('script', 'final_video', 'publication')),
   content_version text not null check (char_length(content_version) between 1 and 160),
   destination text,
+  source_script_version text,
   decision text not null default 'pending' check (decision in ('pending', 'approved', 'rejected')),
   decided_by uuid references auth.users(id),
   decided_at timestamptz,
@@ -219,6 +220,8 @@ as $$
 declare
   v_owner uuid := auth.uid();
   v_approval public.workflow_approvals%rowtype;
+  v_script_version text;
+  v_latest_decision text;
 begin
   if v_owner is null then raise exception 'authentication_required' using errcode = '42501'; end if;
   if p_approval_type not in ('script', 'final_video', 'publication') then
@@ -237,26 +240,62 @@ begin
     and r.owner_id = v_owner and r.status = 'waiting_approval') then
     raise exception 'workflow_not_waiting_for_approval' using errcode = 'P0002';
   end if;
-  if p_approval_type = 'final_video' and not exists (
-    select 1 from public.workflow_approvals a where a.run_id = p_run_id
-      and a.owner_id = v_owner and a.approval_type = 'script'
-      and a.decision = 'approved'
-  ) then
-    raise exception 'script_approval_required' using errcode = '23514';
+  -- Serialize decisions for this run so concurrent approvals cannot bypass ordering.
+  perform pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(p_run_id::text || ':approval', 0)
+  );
+
+  if p_approval_type = 'final_video' then
+    select a.content_version, a.decision
+      into v_script_version, v_latest_decision
+    from public.workflow_approvals a
+    where a.run_id = p_run_id and a.owner_id = v_owner
+      and a.approval_type = 'script'
+    order by a.decided_at desc, a.id desc
+    limit 1;
+
+    if v_latest_decision is distinct from 'approved' then
+      raise exception 'script_approval_required' using errcode = '23514';
+    end if;
   end if;
-  if p_approval_type = 'publication' and not exists (
-    select 1 from public.workflow_approvals a where a.run_id = p_run_id
-      and a.owner_id = v_owner and a.approval_type = 'final_video'
-      and a.content_version = p_content_version and a.decision = 'approved'
-  ) then
-    raise exception 'final_video_approval_required' using errcode = '23514';
+
+  if p_approval_type = 'publication' then
+    select a.decision, a.source_script_version
+      into v_latest_decision, v_script_version
+    from public.workflow_approvals a
+    where a.run_id = p_run_id and a.owner_id = v_owner
+      and a.approval_type = 'final_video'
+      and a.content_version = p_content_version
+    order by a.decided_at desc, a.id desc
+    limit 1;
+
+    if v_latest_decision is distinct from 'approved' then
+      raise exception 'final_video_approval_required' using errcode = '23514';
+    end if;
+
+    if not exists (
+      select 1 from public.workflow_approvals s
+      where s.run_id = p_run_id and s.owner_id = v_owner
+        and s.approval_type = 'script'
+        and s.content_version = v_script_version
+        and s.decision = 'approved'
+        and s.id = (
+          select s2.id from public.workflow_approvals s2
+          where s2.run_id = p_run_id and s2.owner_id = v_owner
+            and s2.approval_type = 'script'
+          order by s2.decided_at desc, s2.id desc limit 1
+        )
+    ) then
+      raise exception 'source_script_approval_required' using errcode = '23514';
+    end if;
   end if;
 
   insert into public.workflow_approvals(
     run_id, owner_id, approval_type, content_version, destination,
-    decision, decided_by, decided_at
+    source_script_version, decision, decided_by, decided_at
   ) values (
     p_run_id, v_owner, p_approval_type, p_content_version, p_destination,
+    case when p_approval_type = 'final_video' then v_script_version else null end,
     p_decision, v_owner, now()
   ) returning * into v_approval;
 
