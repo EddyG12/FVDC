@@ -8,7 +8,7 @@ const config: AppConfig = {
   port: 3000,
   logLevel: "info",
   supabaseUrl: "https://fvdc-test.supabase.co",
-  supabaseAnonKey: "test-anon-key",
+  supabasePublishableKey: "sb_publishable_test-key",
 };
 
 async function withFetchMock(
@@ -46,10 +46,13 @@ test("Supabase project requests reject absolute and out-of-scope endpoints", asy
   assert.equal(called, false);
 });
 
-test("Supabase project requests never follow redirects", async () => {
-  await withFetchMock(async (_input, init) => {
+test("Supabase project requests send the publishable key and never follow redirects", async () => {
+  await withFetchMock(async (input, init) => {
     assert.equal(init?.redirect, "error");
     assert.equal(init?.cache, "no-store");
+    assert.equal(new Headers(init?.headers).get("apikey"), "sb_publishable_test-key");
+    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer user-token");
+    assert.equal(String(input), "https://fvdc-test.supabase.co/rest/v1/projects?select=id");
     return new Response("[]", {
       status: 200,
       headers: { "content-type": "application/json" },
@@ -65,6 +68,19 @@ test("Supabase project requests reject missing user tokens", async () => {
     supabaseRequest(config, " ", "projects?select=id"),
     /user access token is required/,
   );
+});
+
+test("token verification sends the publishable key and returns the authenticated user", async () => {
+  await withFetchMock(async (_input, init) => {
+    assert.equal(new Headers(init?.headers).get("apikey"), "sb_publishable_test-key");
+    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer user-token");
+    return new Response(JSON.stringify({ id: "user-123" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }, async () => {
+    assert.equal(await verifyAccessToken(config, "user-token"), "user-123");
+  });
 });
 
 test("token verification treats malformed auth responses as invalid", async () => {
