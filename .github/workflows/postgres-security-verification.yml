@@ -4,7 +4,6 @@ on:
   push:
     branches:
       - "test/**"
-      - "feat/nivel-10-persistent-worker"
       - "fix/nivel-9-approval-state"
       - "feat/nivel-10-persistent-worker"
   pull_request:
