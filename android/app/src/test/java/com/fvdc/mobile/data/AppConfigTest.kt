@@ -11,7 +11,7 @@ class AppConfigTest {
     fun acceptsTheConfiguredFvdcSupabaseProject() {
         val config = ClientConfig(
             apiBaseUrl = "https://api.example.test",
-            supabaseUrl = "https://bqwcrapgasppdbtktmlf.supabase.co",
+            supabaseUrl = "https://opcotqfcycuhdhtcrhar.supabase.co",
             publishableKey = "test-publishable-key",
         )
 
@@ -35,8 +35,19 @@ class AppConfigTest {
     fun rejectsMissingPublishableKey() {
         val config = ClientConfig(
             apiBaseUrl = "https://api.example.test",
-            supabaseUrl = "https://bqwcrapgasppdbtktmlf.supabase.co",
+            supabaseUrl = "https://opcotqfcycuhdhtcrhar.supabase.co",
             publishableKey = "",
+        )
+
+        assertFalse(config.isConfigured)
+    }
+
+    @Test
+    fun rejectsSupabaseOverHttp() {
+        val config = ClientConfig(
+            apiBaseUrl = "https://api.example.test",
+            supabaseUrl = "http://opcotqfcycuhdhtcrhar.supabase.co",
+            publishableKey = "test-publishable-key",
         )
 
         assertFalse(config.isConfigured)
