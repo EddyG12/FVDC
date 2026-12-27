@@ -121,12 +121,11 @@ create policy workflow_idempotency_owner_all on public.workflow_idempotency for 
 using ((select auth.uid()) = owner_id)
 with check ((select auth.uid()) = owner_id);
 
-grant select, insert, update, delete on public.workflows to authenticated;
-grant select, insert, update, delete on public.workflow_runs to authenticated;
-grant select, insert, update, delete on public.workflow_tasks to authenticated;
+grant select on public.workflows to authenticated;
+grant select on public.workflow_runs to authenticated;
+grant select on public.workflow_tasks to authenticated;
 grant select on public.workflow_events to authenticated;
 grant select on public.workflow_approvals to authenticated;
-grant select on public.workflow_idempotency to authenticated;
 
 -- One database transaction creates the workflow, run, ordered tasks, event and idempotency record.
 create or replace function public.fvdc_create_workflow_run(
@@ -248,7 +247,7 @@ begin
   if p_approval_type = 'publication' and not exists (
     select 1 from public.workflow_approvals a where a.run_id = p_run_id
       and a.owner_id = v_owner and a.approval_type = 'final_video'
-      and a.decision = 'approved'
+      and a.content_version = p_content_version and a.decision = 'approved'
   ) then
     raise exception 'final_video_approval_required' using errcode = '23514';
   end if;
