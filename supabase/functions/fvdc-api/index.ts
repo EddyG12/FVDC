@@ -11,10 +11,10 @@ interface RuntimeConfig {
   publishableKey: string;
 }
 
-function json(data: unknown, status = 200, extraHeaders: HeadersInit = {}): Response {
+const CORS_HEADERS = {\n  "access-control-allow-origin": "*",\n  "access-control-allow-headers": "authorization, apikey, content-type, x-client-info",\n  "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",\n};\n\nfunction json(data: unknown, status = 200, extraHeaders: HeadersInit = {}): Response {
   return new Response(status === 204 ? null : JSON.stringify(data), {
     status,
-    headers: { "content-type": "application/json; charset=utf-8", ...extraHeaders },
+    headers: { "content-type": "application/json; charset=utf-8", ...CORS_HEADERS, ...extraHeaders },
   });
 }
 
@@ -119,7 +119,7 @@ async function route(
           body: JSON.stringify({
             name: body.name.trim(),
             description: typeof body.description === "string" ? body.description.trim() : "",
-            owner_id: (await authenticatedUser(config, accessToken, fetcher)).id,
+            owner_id: userId,
           }),
         });
       if (!response.ok) return error("Could not create project.", 502);
@@ -343,7 +343,7 @@ export function createHandler(
 
     const path = new URL(request.url).pathname;
     if (request.method === "GET" && (path === "/health" || path.endsWith("/fvdc-api/health"))) {
-      return json({ data: { status: "ok", service: "fvdc-api" } }, 200, corsHeaders);
+      return json({ data: { status: "ok", service: "fvdc-api" } }, 200);
     }
 
     const authorization = request.headers.get("authorization");
@@ -357,9 +357,9 @@ export function createHandler(
       return error("Invalid or expired access token.", 401);
     }
 
-    const response = await route(request, config, match[1], fetcher);
+    const response = await route(request, config, match[1], fetcher, user.id);
     const headers = new Headers(response.headers);
-    Object.entries(corsHeaders).forEach(([key, value]) => headers.set(key, value));
+    Object.entries(CORS_HEADERS).forEach(([key, value]) => headers.set(key, value));
     return new Response(response.body, { status: response.status, headers });
   };
 }
