@@ -83,6 +83,24 @@ async function supabaseFetch(
   });
 }
 
+async function latestApprovedScriptVersion(
+  config: RuntimeConfig,
+  accessToken: string,
+  runId: string,
+  fetcher: Fetcher,
+): Promise<string | null> {
+  const response = await supabaseFetch(config, accessToken,
+    "workflow_approvals?select=content_version,decision&run_id=eq."
+    + encodeURIComponent(runId) + "&approval_type=eq.script&order=decided_at.desc,id.desc&limit=1",
+    fetcher);
+  if (!response.ok) throw new Error("Could not verify the latest script approval.");
+  const rows = await response.json() as Array<Record<string, unknown>>;
+  const latest = rows[0];
+  return latest?.decision === "approved" && typeof latest.content_version === "string"
+    ? latest.content_version
+    : null;
+}
+
 async function parseBody(request: Request): Promise<JsonObject | null> {
   try {
     const value: unknown = await request.json();
@@ -311,9 +329,12 @@ async function route(
     const runId = decodeURIComponent(visualsMatch[1]);
     if (!UUID_PATTERN.test(runId)) return error("Invalid workflow run id.", 400);
     try {
+      const approvedVersion = await latestApprovedScriptVersion(config, accessToken, runId, fetcher);
+      if (!approvedVersion) return json({ data: [] });
       const response = await supabaseFetch(config, accessToken,
         "workflow_visual_outputs?select=id,run_id,source_script_version,scene_number,heading,content_type,file_name,file_size_bytes,created_at&run_id=eq."
-        + encodeURIComponent(runId) + "&order=scene_number.asc", fetcher);
+        + encodeURIComponent(runId) + "&source_script_version=eq." + encodeURIComponent(approvedVersion)
+        + "&order=scene_number.asc", fetcher);
       if (!response.ok) return error("Could not load generated scene images.", 502);
       return json({ data: await response.json() });
     } catch {
@@ -328,13 +349,17 @@ async function route(
     if (!UUID_PATTERN.test(runId) || !Number.isSafeInteger(sceneNumber)
       || sceneNumber < 1 || sceneNumber > 8) return error("Invalid visual scene reference.", 400);
     try {
+      const approvedVersion = await latestApprovedScriptVersion(config, accessToken, runId, fetcher);
+      if (!approvedVersion) return error("Scene image not found.", 404);
       const metadataResponse = await supabaseFetch(config, accessToken,
-        "workflow_visual_outputs?select=storage_path,content_type,file_size_bytes&run_id=eq."
-        + encodeURIComponent(runId) + "&scene_number=eq." + sceneNumber + "&limit=1", fetcher);
+        "workflow_visual_outputs?select=storage_path,source_script_version,content_type,file_size_bytes&run_id=eq."
+        + encodeURIComponent(runId) + "&scene_number=eq." + sceneNumber
+        + "&source_script_version=eq." + encodeURIComponent(approvedVersion) + "&limit=1", fetcher);
       if (!metadataResponse.ok) return error("Could not load the scene image.", 502);
       const rows = await metadataResponse.json() as Array<Record<string, unknown>>;
       const output = rows[0];
       if (!output) return error("Scene image not found.", 404);
+      if (output.source_script_version !== approvedVersion) return error("Scene image not found.", 404);
       const storagePath = output.storage_path;
       if (typeof storagePath !== "string"
         || !new RegExp(`^${runId}/[0-9a-f-]{36}/scene-${sceneNumber}\\.png$`, "i").test(storagePath)
