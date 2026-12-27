@@ -10,6 +10,7 @@ The Android client is a native Kotlin and Jetpack Compose application. It consum
 - Encrypted access and refresh token storage using Android Keystore and AES-GCM.
 - Project listing and creation through the authenticated FVDC API.
 - Workflow run listing and creation using the existing workflow API.
+- Authenticated narration retrieval, in-app WAV playback, and user-selected WAV download after narration is generated.
 - Human approval submission for script, final video, and publication content versions.
 - Publication approval requires an explicit destination. Recording an approval does not publish content.
 
@@ -67,6 +68,7 @@ The client currently consumes:
 - `POST /projects`
 - `GET /workflows`
 - `POST /workflows`
+- `GET /workflow-runs/:id/voice` (returns the owner's generated WAV audio as base64)
 - `POST /workflow-runs/:id/approvals`
 
 The client assumes the API returns the existing `{ data: ... }` response envelope.
