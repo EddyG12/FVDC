@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +50,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
     var signedIn by remember { mutableStateOf(auth.currentTokens() != null) }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
+    var loginMessageIsError by remember { mutableStateOf(true) }
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var tab by remember { mutableStateOf(HomeTab.PROJECTS) }
@@ -93,6 +95,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
             email = email,
             password = password,
             message = message,
+            messageIsError = loginMessageIsError,
             loading = loading,
             onEmailChange = { email = it },
             onPasswordChange = { password = it },
@@ -100,12 +103,29 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                 scope.launch {
                     loading = true
                     message = ""
+                    loginMessageIsError = true
                     try {
                         auth.signIn(email.trim(), password)
                         signedIn = true
                         password = ""
                     } catch (error: Exception) {
                         message = error.message ?: "No se pudo iniciar sesión."
+                    } finally {
+                        loading = false
+                    }
+                }
+            },
+            onPasswordReset = {
+                scope.launch {
+                    loading = true
+                    message = ""
+                    loginMessageIsError = false
+                    try {
+                        auth.requestPasswordReset(email.trim())
+                        message = "Si existe una cuenta con ese correo, recibirás instrucciones para recuperar el acceso."
+                    } catch (error: Exception) {
+                        loginMessageIsError = true
+                        message = error.message ?: "No se pudo solicitar la recuperación."
                     } finally {
                         loading = false
                     }
@@ -147,7 +167,19 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
         }
 
         if (loading) CircularProgressIndicator()
-        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+        TextButton(
+            onClick = onPasswordReset,
+            enabled = config.isConfigured && !loading && email.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("¿Olvidaste tu contraseña? Enviar recuperación")
+        }
+        if (message.isNotBlank()) {
+            Text(
+                message,
+                color = if (messageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            )
+        }
 
         if (tab == HomeTab.PROJECTS) {
             ProjectScreen(
@@ -243,10 +275,12 @@ private fun LoginScreen(
     email: String,
     password: String,
     message: String,
+    messageIsError: Boolean,
     loading: Boolean,
     onEmailChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onSignIn: () -> Unit,
+    onPasswordReset: () -> Unit,
 ) {
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
