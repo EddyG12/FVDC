@@ -76,7 +76,7 @@ class FvdcApi(
     private suspend fun getData(path: String): Any = execute(path, "GET", null)
     private suspend fun postData(path: String, body: JSONObject): Any = execute(path, "POST", body)
 
-    private fun execute(path: String, method: String, body: JSONObject?): Any {
+    private suspend fun execute(path: String, method: String, body: JSONObject?): Any {
         check(config.apiBaseUrl.startsWith("https://")) { "Configura una URL HTTPS para la API de FVDC." }
         val firstToken = auth.currentTokens()?.accessToken
             ?: throw IOException("La sesión ha caducado. Inicia sesión nuevamente.")
