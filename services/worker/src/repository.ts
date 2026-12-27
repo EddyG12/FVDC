@@ -1,5 +1,5 @@
 import type { Pool } from "pg";
-import type { ClaimedTask } from "./types.js";
+import type { AiUsageInput, AiUsageResult, ClaimedTask } from "./types.js";
 
 interface ClaimRow {
   task_id: string;
@@ -32,6 +32,17 @@ export class WorkerRepository {
       lease_token: row.lease_token,
       payload: row.payload ?? {},
     } : null;
+  }
+
+  async recordAiUsage(input: AiUsageInput, alertThresholdsUsd: number[]): Promise<AiUsageResult> {
+    const result = await this.pool.query<{ usage: AiUsageResult }>(
+      "select public.fvdc_worker_record_ai_usage($1, $2, $3, $4, $5, $6, $7, $8, $9::numeric[]) as usage",
+      [input.taskId, input.requestKey, input.provider, input.model, input.operation,
+        input.inputTokens, input.outputTokens, input.estimatedCostUsd, alertThresholdsUsd],
+    );
+    const usage = result.rows[0]?.usage;
+    if (!usage) throw new Error("AI usage recording returned no result.");
+    return usage;
   }
 
   async heartbeat(task: ClaimedTask, workerId: string, leaseSeconds: number): Promise<boolean> {

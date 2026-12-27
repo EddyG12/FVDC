@@ -60,7 +60,7 @@ This roadmap describes intended work. A stage is complete only after its impleme
 
 ## Current implementation status
 - Backend foundation: TypeScript, Fastify 5, Node.js 22 in CI.
-- `GET /health` and project CRUD routes exist.
+- GET /health and project CRUD routes exist.
 - Project and workflow routes require a verified Supabase bearer token and forward the caller's token for RLS enforcement.
 - Workflow creation uses a PostgreSQL RPC designed to create workflow, run, ordered tasks, event, and idempotency record atomically.
 - Workflow schema and RPCs are present as migrations and have been executed successfully in a disposable PostgreSQL 16 CI service.
@@ -68,7 +68,8 @@ This roadmap describes intended work. A stage is complete only after its impleme
 - API typecheck, unit/HTTP tests, and build passed in PR CI and post-merge CI.
 - Live Supabase migration, authentication, persistence, RPC, approval, idempotency, and cross-user RLS behavior have not yet been demonstrated.
 - A persistent Worker foundation exists, but it is disabled by default and has no production handlers or hosting.
-- The initial native Android client is being implemented in the Level 11 feature branch. It uses Kotlin, Jetpack Compose, Supabase Auth HTTP endpoints, Android Keystore-backed session storage, and the existing FVDC API contracts. Android CI and device verification are pending.
-- AI/media providers, social integration, web client, and production deployment are not implemented.
+- AI provider routing defaults and a non-blocking usage-ledger/alerting layer are implemented as source; the migration is not yet applied, no provider adapter or credentials are configured, and no AI calls are made.
+- The initial native Android client uses Kotlin, Jetpack Compose, Supabase Auth HTTP endpoints, Android Keystore-backed session storage, and the existing FVDC API contracts. Device verification is pending.
+- Social integrations, web client, and production deployment are not implemented.
 - A reproducible npm lockfile and GitHub branch-protection administration remain outstanding.
-- Detailed Level 9 closeout: `docs/LEVEL-9-CLOSEOUT.md`.
+- See `docs/WORKER.md` and `docs/AI-USAGE-MONITORING.md` for operational boundaries.
