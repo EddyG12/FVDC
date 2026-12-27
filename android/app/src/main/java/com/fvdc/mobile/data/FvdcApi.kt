@@ -104,6 +104,33 @@ class FvdcApi(
         }
     }
 
+    suspend fun videoOutput(runId: String): VideoOutput? = withContext(Dispatchers.IO) {
+        val item = getData("/workflow-runs/$runId/video") as? JSONObject ?: return@withContext null
+        if (item.isNull("id")) return@withContext null
+        val fileSize = item.optInt("file_size_bytes")
+        val contentVersion = item.optString("content_version")
+        if (item.optString("content_type") != "video/mp4" || contentVersion.length != 64
+            || fileSize !in 1024..(100 * 1024 * 1024)) {
+            throw IOException("Los metadatos del video final no son válidos.")
+        }
+        val bytes = getBytes("/workflow-runs/$runId/video/file", "video/mp4", 100 * 1024 * 1024)
+        if (bytes.size != fileSize || bytes.size < 1024
+            || String(bytes, 4, 4, Charsets.US_ASCII) != "ftyp") {
+            throw IOException("El archivo MP4 recibido no es válido.")
+        }
+        VideoOutput(
+            id = item.optString("id"),
+            runId = item.optString("run_id"),
+            sourceScriptVersion = item.optString("source_script_version"),
+            contentVersion = contentVersion,
+            contentType = item.optString("content_type"),
+            fileName = item.optString("file_name", "fvdc-video-final.mp4"),
+            fileSizeBytes = fileSize,
+            durationSeconds = item.optDouble("duration_seconds"),
+            videoBytes = bytes,
+        )
+    }
+
     suspend fun createWorkflow(
         projectId: String,
         idempotencyKey: String,
@@ -134,15 +161,15 @@ class FvdcApi(
     }
 
     private suspend fun getData(path: String): Any = execute(path, "GET", null)
-    private suspend fun getBytes(path: String): ByteArray = withContext(Dispatchers.IO) {
+    private suspend fun getBytes(path: String, accept: String = "image/png", maxBytes: Int = 5 * 1024 * 1024): ByteArray = withContext(Dispatchers.IO) {
         check(config.apiBaseUrl.startsWith("https://")) { "Configura una URL HTTPS para la API de FVDC." }
         val firstToken = auth.currentTokens()?.accessToken
             ?: throw IOException("La sesión ha caducado. Inicia sesión nuevamente.")
-        var response = performBytes(path, firstToken)
+        var response = performBytes(path, firstToken, accept, maxBytes)
         if (response.first == 401 && auth.refreshSession()) {
             val refreshed = auth.currentTokens()?.accessToken
                 ?: throw IOException("No se pudo renovar la sesión.")
-            response = performBytes(path, refreshed)
+            response = performBytes(path, refreshed, accept, maxBytes)
         }
         val (status, bytes) = response
         if (status !in 200..299) throw IOException("La API no pudo recuperar la imagen (HTTP $status).")
@@ -150,19 +177,19 @@ class FvdcApi(
     }
     private suspend fun postData(path: String, body: JSONObject): Any = execute(path, "POST", body)
 
-    private fun performBytes(path: String, accessToken: String): Pair<Int, ByteArray> {
+    private fun performBytes(path: String, accessToken: String, accept: String, maxBytes: Int): Pair<Int, ByteArray> {
         val request = Request.Builder()
             .url("${config.apiBaseUrl}$path")
             .header("Authorization", "Bearer $accessToken")
-            .header("Accept", "image/png")
+            .header("Accept", accept)
             .get()
             .build()
         http.newCall(request).execute().use { response ->
             val bytes = response.body?.bytes() ?: ByteArray(0)
-            if (response.isSuccessful && response.header("Content-Type")?.substringBefore(";") != "image/png") {
-                throw IOException("La API devolvió un formato de imagen inesperado.")
+            if (response.isSuccessful && response.header("Content-Type")?.substringBefore(";") != accept) {
+                throw IOException("La API devolvió un formato multimedia inesperado.")
             }
-            if (bytes.size > 5 * 1024 * 1024) throw IOException("La imagen supera el tamaño permitido.")
+            if (bytes.size > maxBytes) throw IOException("El archivo multimedia supera el tamaño permitido.")
             return response.code to bytes
         }
     }
