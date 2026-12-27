@@ -2,6 +2,7 @@ import Fastify, { type FastifyInstance } from "fastify";
 import { loadConfig, type AppConfig } from "./config/env.js";
 import { registerAuthContext } from "./plugins/auth.js";
 import { registerProjectRoutes } from "./modules/projects/routes.js";
+import { registerWorkflowRoutes } from "./modules/workflows/routes.js";
 
 export function buildApp(config: AppConfig = loadConfig()): FastifyInstance {
   const app = Fastify({
@@ -15,6 +16,7 @@ export function buildApp(config: AppConfig = loadConfig()): FastifyInstance {
 
   registerAuthContext(app, config);
   void registerProjectRoutes(app, config);
+  void registerWorkflowRoutes(app, config);
 
   return app;
 }
