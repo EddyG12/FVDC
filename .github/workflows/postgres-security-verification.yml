@@ -6,6 +6,7 @@ on:
       - "test/**"
       - "fix/nivel-9-approval-state"
       - "feat/nivel-10-persistent-worker"
+      - "feat/ai-usage-monitoring-policy"
   pull_request:
     branches:
       - main
@@ -60,6 +61,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227000100_profiles_and_projects.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227000200_workflow_orchestrator.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227000400_workflow_brief.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227000500_ai_usage_monitoring.sql
 
       - name: Verify schema, grants, RLS, idempotency and approval gates
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/postgres/security-verification.sql
