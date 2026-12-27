@@ -7,7 +7,7 @@ import { createScriptHandler } from "./script-handler.js";
 import { createVoiceAudioHandler } from "./voice-handler.js";
 import { createVisualsImageHandler } from "./visuals-handler.js";
 import { OpenAiImageGenerator } from "./image-generator.js";
-import { SupabaseVisualStorage } from "./visual-storage.js";
+import { SupabaseVisualStorage } from "./visual-storage.js";\nimport { createAssemblyHandler } from "./assembly-handler.js";\nimport { SupabaseVideoStorage } from "./video-storage.js";
 import type { TaskHandler, WorkerLogger } from "./types.js";
 
 const config = loadWorkerConfig();
@@ -46,6 +46,16 @@ if (config.enabled && config.databaseUrl) {
     logger.info("Visual image generation is configured and enabled.");
   } else {
     logger.info("Visual tasks remain pending: image generation is disabled or its provider/storage credentials are not configured.");
+  }
+
+  if (config.videoAssemblyEnabled && config.supabaseUrl && config.storageServiceRoleKey) {
+    handlers.set("assembly", createAssemblyHandler(
+      repository,
+      new SupabaseVideoStorage(config.supabaseUrl, config.storageServiceRoleKey),
+    ));
+    logger.info("MP4 assembly is explicitly enabled.");
+  } else {
+    logger.info("Assembly tasks remain pending: FVDC_VIDEO_ASSEMBLY_ENABLED is false or private storage credentials are missing.");
   }
 
   if (providersReady) {
