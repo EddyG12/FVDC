@@ -9,8 +9,8 @@ test("defaults to OpenAI primary, Gemini fallback and alert thresholds without a
   assert.equal(config.aiPrimaryProvider, "openai");
   assert.equal(config.aiFallbackProvider, "gemini");
   assert.deepEqual(config.aiSpendAlertThresholdsUsd, [10, 25, 50]);
-  assert.equal(config.openAiModel, "gpt-4.1-mini");
-  assert.equal(config.geminiModel, "gemini-2.5-flash");
+  assert.equal(config.openAiModel, "gpt-6-luna");
+  assert.equal(config.geminiModel, "gemini-3.8-flash");
   assert.equal(config.openAiApiKey, undefined);
 });
 
