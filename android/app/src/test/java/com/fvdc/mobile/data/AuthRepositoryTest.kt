@@ -17,7 +17,7 @@ import java.net.UnknownHostException
 class AuthRepositoryTest {
     private val config = ClientConfig(
         apiBaseUrl = "https://api.example.test",
-        supabaseUrl = "https://project.supabase.co",
+        supabaseUrl = "https://bqwcrapgasppdbtktmlf.supabase.co",
         publishableKey = "test-publishable-key",
     )
 
@@ -48,7 +48,7 @@ class AuthRepositoryTest {
 
         assertEquals(config.publishableKey, apiKeyHeader)
         assertEquals(
-            "https://project.supabase.co/auth/v1/token?grant_type=password",
+            "https://bqwcrapgasppdbtktmlf.supabase.co/auth/v1/token?grant_type=password",
             requestedUrl,
         )
     }
