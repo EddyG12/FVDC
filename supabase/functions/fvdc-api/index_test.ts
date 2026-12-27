@@ -129,3 +129,48 @@ Deno.test("publication approval requires an explicit destination", async () => {
   assertEquals(result.status, 400);
   assertStringIncludes((await result.json()).error, "destination");
 });
+
+Deno.test("voice audio download returns WAV bytes only through the authenticated owner route", async () => {
+  const wavHex = "524946462400000057415645" + "00".repeat(32);
+  let storageUrl = "";
+  const handler = createHandler(ENV, async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/auth/v1/user")) return response({ id: "user-123" });
+    storageUrl = url;
+    assertEquals(new Headers(init?.headers).get("authorization"), "Bearer valid-token");
+    return response([{
+      id: "voice-1",
+      run_id: "11111111-1111-4111-8111-111111111111",
+      source_script_version: "approved-v2",
+      content_type: "audio/wav",
+      file_name: "fvdc-narracion.wav",
+      duration_seconds: 5,
+      audio_bytes: `\\x${wavHex}`,
+    }]);
+  });
+  const result = await handler(new Request(
+    "https://example.test/functions/v1/fvdc-api/workflow-runs/11111111-1111-4111-8111-111111111111/voice",
+    { headers: { authorization: "Bearer valid-token" } },
+  ));
+  assertEquals(result.status, 200);
+  assertStringIncludes(storageUrl, "/rest/v1/workflow_voice_outputs?");
+  const body = await result.json();
+  assertEquals(body.data.source_script_version, "approved-v2");
+  assertEquals(body.data.content_type, "audio/wav");
+  assertEquals(atob(body.data.audio_base64).slice(0, 4), "RIFF");
+});
+
+Deno.test("voice audio route rejects malformed workflow identifiers", async () => {
+  let storageCalls = 0;
+  const handler = createHandler(ENV, async (input) => {
+    if (String(input).endsWith("/auth/v1/user")) return response({ id: "user-123" });
+    storageCalls += 1;
+    return response([]);
+  });
+  const result = await handler(new Request(
+    "https://example.test/functions/v1/fvdc-api/workflow-runs/not-a-uuid/voice",
+    { headers: { authorization: "Bearer valid-token" } },
+  ));
+  assertEquals(result.status, 400);
+  assertEquals(storageCalls, 0);
+});
