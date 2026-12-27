@@ -55,7 +55,7 @@ export interface VoiceOutputRecord {
   source_script_version: string;
   content_type: "audio/wav";
   file_name: string;
-  duration_seconds: number;
+  duration_seconds: number | string;
   audio_bytes: Buffer;
   created_at: string;
 }
