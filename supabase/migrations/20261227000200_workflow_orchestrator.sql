@@ -296,7 +296,7 @@ begin
   ) values (
     p_run_id, v_owner, p_approval_type, p_content_version, p_destination,
     case when p_approval_type = 'final_video' then v_script_version else null end,
-    p_decision, v_owner, now()
+    p_decision, v_owner, clock_timestamp()
   ) returning * into v_approval;
 
   insert into public.workflow_events(run_id, owner_id, event_type, payload)
