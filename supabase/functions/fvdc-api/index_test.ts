@@ -201,8 +201,8 @@ Deno.test("visual metadata is returned only through the authenticated owner quer
     { headers: { authorization: "Bearer valid-token" } },
   ));
   assertEquals(result.status, 200);
-  assertEquals(calls.length, 1);
-  assertStringIncludes(calls[0] ?? "", "/rest/v1/workflow_visual_outputs?");
+  assertEquals(calls.length, 2);
+  assertStringIncludes(calls[1] ?? "", "/rest/v1/workflow_visual_outputs?");
   const body = await result.json();
   assertEquals(body.data[0].source_script_version, "approved-v3");
 });
