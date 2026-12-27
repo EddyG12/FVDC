@@ -32,7 +32,7 @@ create policy workflow_voice_outputs_worker_access
 
 revoke all on public.workflow_voice_outputs from public, anon;
 grant select on public.workflow_voice_outputs to authenticated;
-grant select, insert on public.workflow_voice_outputs to fvdc_worker;
+grant select on public.workflow_voice_outputs to fvdc_worker;
 
 
 create or replace function public.fvdc_worker_save_voice_output(
@@ -62,8 +62,8 @@ begin
 
   if p_task_id is null or p_lease_token is null
     or p_source_script_version is null or length(p_source_script_version) not between 1 and 160
-    or p_file_name <> 'fvdc-narracion.wav'
-    or p_duration_seconds not between 1 and 3600
+    or p_file_name is distinct from 'fvdc-narracion.wav'
+    or p_duration_seconds is null or p_duration_seconds not between 1 and 3600
     or p_audio_bytes is null or pg_catalog.octet_length(p_audio_bytes) not between 44 and 8388608 then
     raise exception 'invalid_voice_output' using errcode = '22023';
   end if;
