@@ -2,6 +2,7 @@ type JsonObject = Record<string, unknown>;
 type Fetcher = typeof fetch;
 
 const REQUEST_TIMEOUT_MS = 10_000;
+const MAX_VISUAL_BYTES = 5 * 1024 * 1024;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const WORKFLOW_STAGES = new Set(["script", "voice", "visuals", "assembly"]);
 const APPROVAL_TYPES = new Set(["script", "final_video", "publication"]);
@@ -302,6 +303,78 @@ async function route(
       } });
     } catch {
       return error("Could not load the generated narration audio.", 502);
+    }
+  }
+
+  const visualsMatch = /^\/workflow-runs\/([^/]+)\/visuals$/.exec(path);
+  if (visualsMatch && request.method === "GET") {
+    const runId = decodeURIComponent(visualsMatch[1]);
+    if (!UUID_PATTERN.test(runId)) return error("Invalid workflow run id.", 400);
+    try {
+      const response = await supabaseFetch(config, accessToken,
+        "workflow_visual_outputs?select=id,run_id,source_script_version,scene_number,heading,content_type,file_name,file_size_bytes,created_at&run_id=eq."
+        + encodeURIComponent(runId) + "&order=scene_number.asc", fetcher);
+      if (!response.ok) return error("Could not load generated scene images.", 502);
+      return json({ data: await response.json() });
+    } catch {
+      return error("Could not load generated scene images.", 502);
+    }
+  }
+
+  const visualImageMatch = /^\/workflow-runs\/([^/]+)\/visuals\/(\d+)\/image$/.exec(path);
+  if (visualImageMatch && request.method === "GET") {
+    const runId = decodeURIComponent(visualImageMatch[1]);
+    const sceneNumber = Number(visualImageMatch[2]);
+    if (!UUID_PATTERN.test(runId) || !Number.isSafeInteger(sceneNumber)
+      || sceneNumber < 1 || sceneNumber > 8) return error("Invalid visual scene reference.", 400);
+    try {
+      const metadataResponse = await supabaseFetch(config, accessToken,
+        "workflow_visual_outputs?select=storage_path,content_type,file_size_bytes&run_id=eq."
+        + encodeURIComponent(runId) + "&scene_number=eq." + sceneNumber + "&limit=1", fetcher);
+      if (!metadataResponse.ok) return error("Could not load the scene image.", 502);
+      const rows = await metadataResponse.json() as Array<Record<string, unknown>>;
+      const output = rows[0];
+      if (!output) return error("Scene image not found.", 404);
+      const storagePath = output.storage_path;
+      if (typeof storagePath !== "string"
+        || !new RegExp(`^${runId}/[0-9a-f-]{36}/scene-${sceneNumber}\\.png$`, "i").test(storagePath)
+        || output.content_type !== "image/png"
+        || typeof output.file_size_bytes !== "number"
+        || output.file_size_bytes < 24 || output.file_size_bytes > MAX_VISUAL_BYTES) {
+        return error("Stored scene image metadata is invalid.", 502);
+      }
+      const encodedPath = storagePath.split("/").map(encodeURIComponent).join("/");
+      const imageResponse = await fetcher(
+        `${config.supabaseUrl}/storage/v1/object/authenticated/fvdc-visuals/${encodedPath}`,
+        {
+          headers: {
+            apikey: config.publishableKey,
+            authorization: `Bearer ${accessToken}`,
+            accept: "image/png",
+          },
+          cache: "no-store",
+          redirect: "error",
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        },
+      );
+      if (!imageResponse.ok) return error("Could not retrieve the private scene image.", imageResponse.status === 404 ? 404 : 502);
+      const bytes = new Uint8Array(await imageResponse.arrayBuffer());
+      if (bytes.length < 24 || bytes.length > MAX_VISUAL_BYTES
+        || bytes[0] !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4e || bytes[3] !== 0x47) {
+        return error("Stored scene image is invalid.", 502);
+      }
+      return new Response(bytes, {
+        status: 200,
+        headers: {
+          ...CORS_HEADERS,
+          "content-type": "image/png",
+          "content-length": String(bytes.length),
+          "cache-control": "private, no-store",
+          "x-content-type-options": "nosniff",
+        },
+      });
+    } catch {
+      return error("Could not load the private scene image.", 502);
     }
   }
 
