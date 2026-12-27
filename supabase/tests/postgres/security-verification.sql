@@ -231,7 +231,7 @@ begin
   v_brief_repeat := public.fvdc_create_workflow_run(
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     'ci-brief-idempotency-01',
-    array['script', 'assembly'],
+    array['script', 'voice', 'visuals', 'assembly'],
     'Create an educational short video about ocean conservation.'
   );
   if v_brief_first->>'id' is distinct from v_brief_repeat->>'id' then
