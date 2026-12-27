@@ -119,6 +119,7 @@ declare
   v_script_task_id uuid;
   v_usage_count integer;
   v_alert_count integer;
+  v_null_rejected boolean := false;
 begin
   perform set_config('request.jwt.claim.sub',
     '11111111-1111-4111-8111-111111111111', true);
@@ -241,6 +242,18 @@ begin
     raise exception 'cumulative AI spend alert was not triggered correctly: %', v_second_usage;
   end if;
 
+  begin
+    perform public.fvdc_worker_record_ai_usage(
+      v_script_task_id, 'script-request-null', null, 'test-model',
+      'script_generation', 1, 1, 0.01, array[10]::numeric[]
+    );
+  exception when sqlstate '22023' then
+    v_null_rejected := true;
+  end;
+  if not v_null_rejected then
+    raise exception 'AI usage RPC accepted a null provider';
+  end if;
+
   select count(*) into v_usage_count from public.ai_usage_records
   where task_id = v_script_task_id;
   select count(*) into v_alert_count from public.ai_usage_alerts
@@ -347,6 +360,20 @@ begin
 
   if v_visible <> 0 then
     raise exception 'RLS leak: user B can read user A project';
+  end if;
+
+  select count(*) into v_visible
+  from public.ai_usage_records
+  where owner_id = '11111111-1111-4111-8111-111111111111';
+  if v_visible <> 0 then
+    raise exception 'RLS leak: user B can read user A AI usage records';
+  end if;
+
+  select count(*) into v_visible
+  from public.ai_usage_alerts
+  where owner_id = '11111111-1111-4111-8111-111111111111';
+  if v_visible <> 0 then
+    raise exception 'RLS leak: user B can read user A AI usage alerts';
   end if;
 end;
 $$;
