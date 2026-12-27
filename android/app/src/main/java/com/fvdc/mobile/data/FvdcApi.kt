@@ -64,6 +64,10 @@ class FvdcApi(
         )
     }
 
+    suspend fun requestScriptRevision(runId: String) = withContext(Dispatchers.IO) {
+        postData("/workflow-runs/$runId/script/revisions", JSONObject())
+    }
+
     suspend fun submitApproval(runId: String, approval: ApprovalRequest) = withContext(Dispatchers.IO) {
         val body = JSONObject()
             .put("approval_type", approval.approvalType)
