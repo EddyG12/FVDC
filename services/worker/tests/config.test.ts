@@ -26,3 +26,23 @@ test("worker rejects lease durations below the PostgreSQL contract minimum", () 
     /must be between 15 and 3600/,
   );
 });
+
+test("image generation stays disabled unless the explicit opt-in is true", () => {
+  const config = loadWorkerConfig({
+    OPENAI_API_KEY: "test-only-key",
+    SUPABASE_URL: "https://fvdc-test.supabase.co",
+    FVDC_STORAGE_SERVICE_ROLE_KEY: "test-only-storage-key",
+  });
+  assert.equal(config.imageGenerationEnabled, false);
+});
+
+test("image generation requires an explicit opt-in flag", () => {
+  const config = loadWorkerConfig({
+    OPENAI_API_KEY: "test-only-key",
+    SUPABASE_URL: "https://fvdc-test.supabase.co",
+    FVDC_STORAGE_SERVICE_ROLE_KEY: "test-only-storage-key",
+    FVDC_IMAGE_GENERATION_ENABLED: "true",
+  });
+  assert.equal(config.imageGenerationEnabled, true);
+  assert.equal(config.openAiImageModel, "gpt-image-1");
+});
