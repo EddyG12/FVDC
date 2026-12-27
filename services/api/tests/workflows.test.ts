@@ -74,6 +74,42 @@ test("workflow creation validates stage names before calling Supabase", async ()
   });
 });
 
+test("workflow creation rejects sequences that bypass mandatory approval gates", async () => {
+  let rpcCalled = false;
+  await withFetchMock(async (input) => {
+    if (String(input).endsWith("/auth/v1/user")) return jsonResponse({ id: USER_ID });
+    rpcCalled = true;
+    return jsonResponse({});
+  }, async () => {
+    const invalidStages = [
+      ["voice", "assembly"],
+      ["script", "voice"],
+      ["assembly", "script"],
+      ["script", "visuals", "voice", "assembly"],
+    ];
+
+    for (const stages of invalidStages) {
+      const server = app();
+      try {
+        const response = await server.inject({
+          method: "POST",
+          url: "/workflows",
+          headers: { authorization: `Bearer ${ACCESS_TOKEN}` },
+          payload: {
+            project_id: "22222222-2222-4222-8222-222222222222",
+            idempotency_key: "request-0002",
+            stages,
+          },
+        });
+        assert.equal(response.statusCode, 400, `expected rejection for ${stages.join(",")}`);
+      } finally {
+        await server.close();
+      }
+    }
+  });
+  assert.equal(rpcCalled, false);
+});
+
 test("workflow creation calls the transactional RPC with the verified user token", async () => {
   const calls: Array<{ url: string; headers: Headers; body: string }> = [];
   await withFetchMock(async (input, init) => {
