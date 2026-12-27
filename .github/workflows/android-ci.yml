@@ -39,7 +39,7 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      - name: Run unit tests and assemble configured debug APK
+      - name: Validate Android build configuration
         working-directory: android
         env:
           FVDC_API_BASE_URL: https://api-clxejrgiz-2806enrique-7271.vercel.app
@@ -49,6 +49,20 @@ jobs:
           test -n "$FVDC_API_BASE_URL" || { echo "::error::Missing FVDC_API_BASE_URL."; exit 1; }
           test -n "$SUPABASE_URL" || { echo "::error::Missing GitHub Actions secret SUPABASE_URL."; exit 1; }
           test -n "$SUPABASE_PUBLISHABLE_KEY" || { echo "::error::Missing GitHub Actions secret SUPABASE_PUBLISHABLE_KEY."; exit 1; }
+          SUPABASE_URL_NORMALIZED="${SUPABASE_URL%/}"
+          if [ "$SUPABASE_URL_NORMALIZED" != "https://bqwcrapgasppdbtktmlf.supabase.co" ]; then
+            echo "::error::SUPABASE_URL does not match the FVDC test project."
+            exit 1
+          fi
+          echo "Android build configuration validated without displaying secrets."
+
+      - name: Run unit tests and assemble configured debug APK
+        working-directory: android
+        env:
+          FVDC_API_BASE_URL: https://api-clxejrgiz-2806enrique-7271.vercel.app
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
           gradle --no-daemon :app:testDebugUnitTest :app:assembleDebug
 
       - name: Upload debug APK
