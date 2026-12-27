@@ -3,6 +3,7 @@ import { loadWorkerConfig } from "./config.js";
 import { WorkerRepository } from "./repository.js";
 import { WorkerRuntime } from "./runtime.js";
 import { createScriptHandler } from "./script-handler.js";
+import { createVisualsPlanHandler, createVoicePlanHandler } from "./production-plans.js";
 import type { TaskHandlers, WorkerLogger } from "./types.js";
 
 const config = loadWorkerConfig();
@@ -18,7 +19,7 @@ const providersReady = Boolean(
 );
 const handlers: Map<string, import("./types.js").TaskHandler> = new Map();
 
-if (providersReady && config.enabled && config.databaseUrl) {
+if (config.enabled && config.databaseUrl) {
   const pool = new Pool({
     connectionString: config.databaseUrl,
     max: config.concurrency + 2,
@@ -28,18 +29,28 @@ if (providersReady && config.enabled && config.databaseUrl) {
     ssl: { rejectUnauthorized: true },
   });
   const repository = new WorkerRepository(pool);
-  handlers.set("script", createScriptHandler(repository, config, {
-    primaryProvider: config.aiPrimaryProvider,
-    fallbackProvider: config.aiFallbackProvider,
-    openAiApiKey: config.openAiApiKey!,
-    geminiApiKey: config.geminiApiKey!,
-    openAiModel: config.openAiModel,
-    geminiModel: config.geminiModel,
-    openAiInputCostPerMillionUsd: config.openAiInputCostPerMillionUsd,
-    openAiOutputCostPerMillionUsd: config.openAiOutputCostPerMillionUsd,
-    geminiInputCostPerMillionUsd: config.geminiInputCostPerMillionUsd,
-    geminiOutputCostPerMillionUsd: config.geminiOutputCostPerMillionUsd,
-  }));
+
+  handlers.set("voice", createVoicePlanHandler(repository));
+  handlers.set("visuals", createVisualsPlanHandler(repository));
+
+  if (providersReady) {
+    handlers.set("script", createScriptHandler(repository, config, {
+      primaryProvider: config.aiPrimaryProvider,
+      fallbackProvider: config.aiFallbackProvider,
+      openAiApiKey: config.openAiApiKey!,
+      geminiApiKey: config.geminiApiKey!,
+      openAiModel: config.openAiModel,
+      geminiModel: config.geminiModel,
+      openAiInputCostPerMillionUsd: config.openAiInputCostPerMillionUsd,
+      openAiOutputCostPerMillionUsd: config.openAiOutputCostPerMillionUsd,
+      geminiInputCostPerMillionUsd: config.geminiInputCostPerMillionUsd,
+      geminiOutputCostPerMillionUsd: config.geminiOutputCostPerMillionUsd,
+    }));
+  } else {
+    logger.info("Script handler is not registered: provider credentials and all four positive token-price settings are required.");
+  }
+
+  logger.info("Free production planning handlers registered. Audio synthesis, image generation, and assembly remain unavailable.");
   const runtime = new WorkerRuntime(repository, handlers, config, logger);
   const requestShutdown = () => runtime.stop();
   process.once("SIGINT", requestShutdown);
