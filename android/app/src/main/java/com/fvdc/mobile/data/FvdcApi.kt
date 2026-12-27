@@ -1,6 +1,6 @@
 package com.fvdc.mobile.data
 
-import android.util.Base64
+import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -57,7 +57,7 @@ class FvdcApi(
         val encodedAudio = item.optString("audio_base64")
         if (encodedAudio.isBlank()) throw IOException("La narración guardada no contiene audio.")
         val audioBytes = try {
-            Base64.decode(encodedAudio, Base64.DEFAULT)
+            Base64.getDecoder().decode(encodedAudio)
         } catch (_: IllegalArgumentException) {
             throw IOException("La narración recibida no tiene un formato válido.")
         }
