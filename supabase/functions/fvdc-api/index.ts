@@ -485,7 +485,7 @@ async function route(
       const bytes = await readBytesLimited(response, MAX_VIDEO_BYTES);
       if (!bytes || bytes.length < 1024 || new TextDecoder().decode(bytes.slice(4, 8)) !== "ftyp")
         return error("Stored final video is invalid.", 502);
-      return new Response(bytes, { status: 200, headers: { ...CORS_HEADERS, "content-type": "video/mp4",
+      return new Response(bytes.buffer as ArrayBuffer, { status: 200, headers: { ...CORS_HEADERS, "content-type": "video/mp4",
         "content-length": String(bytes.length), "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
     } catch { return error("Could not load the private final video.", 502); }
   }
