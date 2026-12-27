@@ -25,7 +25,7 @@ export function registerAuthContext(app: import("fastify").FastifyInstance, conf
 
     const authorization = request.headers.authorization;
     const match = typeof authorization === "string"
-      ? /^Bearer\\s+(.+)$/i.exec(authorization)
+      ? /^Bearer\s+(.+)$/i.exec(authorization)
       : null;
 
     if (!match?.[1]) {
