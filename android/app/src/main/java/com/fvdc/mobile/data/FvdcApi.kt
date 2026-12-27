@@ -37,6 +37,30 @@ class FvdcApi(
         }
     }
 
+    suspend fun workflowProgress(runId: String): WorkflowProgress = withContext(Dispatchers.IO) {
+        val root = getData("/workflow-runs/$runId/status") as? JSONObject
+            ?: throw IOException("La API devolvió un estado de producción inválido.")
+        val run = root.optJSONObject("run")
+            ?: throw IOException("No se encontró la ejecución de FVDC.")
+        val taskArray = root.optJSONArray("tasks") ?: JSONArray()
+        val tasks = (0 until taskArray.length()).map { index ->
+            val item = taskArray.getJSONObject(index)
+            WorkflowTaskProgress(
+                taskType = item.optString("task_type"),
+                position = item.optInt("position"),
+                status = item.optString("status"),
+                attemptCount = item.optInt("attempt_count"),
+                maxAttempts = item.optInt("max_attempts"),
+                lastError = item.optString("last_error").takeIf { value -> value.isNotBlank() && value != "null" },
+            )
+        }
+        WorkflowProgress(
+            runId = run.optString("id"),
+            status = run.optString("status"),
+            tasks = tasks,
+        )
+    }
+
     suspend fun scriptOutput(runId: String): ScriptOutput? = withContext(Dispatchers.IO) {
         val item = getData("/workflow-runs/$runId/script") as? JSONObject ?: return@withContext null
         if (item.isNull("id")) return@withContext null
