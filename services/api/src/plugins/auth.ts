@@ -20,7 +20,7 @@ export function registerAuthContext(app: import("fastify").FastifyInstance, conf
     if (!requiresAuth) return;
 
     if (!config.supabaseUrl || !config.supabasePublishableKey) {
-      return reply.code(503).send({ error: "Application data service is not configured." });
+      return reply.code(503).send({ error: "Project service is not configured." });
     }
 
     const authorization = request.headers.authorization;
