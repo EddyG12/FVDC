@@ -33,7 +33,16 @@ Implemented lifecycle operations:
 - `FVDC_WORKER_LEASE_SECONDS`: default 60; accepted range 15–3600.
 - `FVDC_WORKER_CONCURRENCY`: default 2; accepted range 1–16.
 
-Never commit database credentials or provider API keys. Use the hosting environment's secret manager.
+Never commit database credentials, provider API keys, or Storage service credentials. Use the hosting environment's secret manager.
+
+Image generation requires all of the following in addition to the normal Worker configuration:
+- `FVDC_IMAGE_GENERATION_ENABLED=true` (default `false`; the only explicit activation switch).
+- `OPENAI_API_KEY` for the OpenAI Images API.
+- `SUPABASE_URL` for the FVDC project.
+- `FVDC_STORAGE_SERVICE_ROLE_KEY` for private Storage uploads; keep this server-side and never expose it to Android or the API client.
+- Optional `FVDC_OPENAI_IMAGE_MODEL` (default `gpt-image-1`).
+
+Image generation is a paid external operation. Merely merging this source code does not enable it. Do not set the opt-in flag or provision credentials without separate explicit authorization. The private bucket is `fvdc-visuals`, capped at 5 MiB per PNG and eight scenes per workflow task.
 
 ## Safety boundaries
 
@@ -42,9 +51,11 @@ Never commit database credentials or provider API keys. Use the hosting environm
 - No hosting provider is provisioned.
 - Script generation code is present in PR #28; it has not been deployed or activated in production.
 - The voice handler creates a narration/SSML plan from the latest explicitly approved script; it does not synthesize an audio file.
-- The visuals handler creates a scene and visual-prompt plan from the latest explicitly approved script; it does not generate image files.
+- The visuals handler generates one PNG image per planned scene only when the explicit image-generation opt-in, OpenAI image credentials, Supabase URL, and Storage service credential are all present.
+- Scene outputs are private Storage objects with owner/run/task/scene metadata. The database persistence RPC rechecks the current approved script version and active task lease for every scene.
+- Image generation is disabled by default. Without the complete opt-in configuration, the visuals task is not claimed and later ordered stages remain blocked.
 - The assembly task remains unhandled and is never claimed; video rendering and publishing are not enabled.
-- These deterministic preparation handlers do not call paid AI or media providers.
+- Local voice synthesis does not call a paid speech provider. Image generation uses the paid OpenAI Images API only when explicitly enabled; no image requests are made by default.
 - Approval gates remain mandatory and publication does not execute.
 
 ## Local checks
