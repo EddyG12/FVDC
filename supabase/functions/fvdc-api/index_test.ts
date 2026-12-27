@@ -145,7 +145,7 @@ Deno.test("voice audio download returns WAV bytes only through the authenticated
       content_type: "audio/wav",
       file_name: "fvdc-narracion.wav",
       duration_seconds: 5,
-      audio_bytes: `\\\\x${wavHex}`,
+      audio_bytes: `\\x${wavHex}`,
     }]);
   });
   const result = await handler(new Request(
@@ -182,6 +182,9 @@ Deno.test("visual metadata is returned only through the authenticated owner quer
     if (url.endsWith("/auth/v1/user")) return response({ id: "user-123" });
     calls.push(url);
     assertEquals(new Headers(init?.headers).get("authorization"), "Bearer valid-token");
+    if (url.includes("/rest/v1/workflow_approvals?")) {
+      return response([{ content_version: "approved-v3", decision: "approved" }]);
+    }
     return response([{
       id: "visual-1",
       run_id: "11111111-1111-4111-8111-111111111111",
@@ -218,9 +221,13 @@ Deno.test("visual image route proxies private Storage bytes using the user's JWT
     if (url.endsWith("/auth/v1/user")) return response({ id: "user-123" });
     urls.push(url);
     assertEquals(new Headers(init?.headers).get("authorization"), "Bearer valid-token");
+    if (url.includes("/rest/v1/workflow_approvals?")) {
+      return response([{ content_version: "approved-v3", decision: "approved" }]);
+    }
     if (url.includes("/rest/v1/workflow_visual_outputs?")) {
       return response([{
         storage_path: `${runId}/${taskId}/scene-1.png`,
+        source_script_version: "approved-v3",
         content_type: "image/png",
         file_size_bytes: png.length,
       }]);
@@ -233,7 +240,7 @@ Deno.test("visual image route proxies private Storage bytes using the user's JWT
   ));
   assertEquals(result.status, 200);
   assertEquals(result.headers.get("content-type"), "image/png");
-  assertEquals(urls.length, 2);
+  assertEquals(urls.length, 3);
   assertStringIncludes(urls[1] ?? "", "/storage/v1/object/authenticated/fvdc-visuals/");
   assertEquals(new Uint8Array(await result.arrayBuffer()), png);
 });
