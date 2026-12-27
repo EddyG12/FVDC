@@ -81,5 +81,5 @@ test("does not emit duplicate spend alerts when the usage event was already reco
     estimatedCostUsd: 0.025,
   });
   assert.equal(messages.length, 1);
-  assert.ok(messages[0].includes("Duplicate AI usage event ignored"));
+  assert.ok(messages[0]?.includes("Duplicate AI usage event ignored"));
 });
