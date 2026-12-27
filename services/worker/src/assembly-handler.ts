@@ -7,7 +7,7 @@ export function createAssemblyHandler(repository: WorkerRepository, storage: Sup
   return async ({ task, signal }) => {
     const script = await repository.getApprovedScript(task.run_id);
     if (!script) throw new Error("latest_script_version_not_approved");
-    const assets = await repository.getAssemblyInputs(task.run_id);
+    const assets = await repository.getAssemblyInputs(task.run_id, script.content_version);
     if (!assets || assets.voice.source_script_version !== script.content_version
       || assets.visuals.length === 0
       || assets.visuals.some((item) => item.source_script_version !== script.content_version)) {
@@ -18,7 +18,7 @@ export function createAssemblyHandler(repository: WorkerRepository, storage: Sup
       heading: item.heading,
       imageBytes: await storage.download(item.storage_path, signal),
     })));
-    const rendered = await renderVideo(assets.voice.audio_bytes, scenes, assets.voice.duration_seconds, signal);
+    const rendered = await renderVideo(assets.voice.audio_bytes, scenes, Number(assets.voice.duration_seconds), signal);
     if (signal.aborted) throw new Error("video_render_aborted");
     const storagePath = `${task.run_id}/${task.task_id}/final.mp4`;
     await storage.upload(storagePath, rendered.bytes, signal);
