@@ -31,13 +31,15 @@ This roadmap describes intended work. A stage is complete only after its impleme
 - [x] Add atomic task claiming, worker lease tokens, heartbeat, bounded retry scheduling, and expired-lease recovery SQL.
 - [x] Gate task progression on script and final-video approvals; publication approval remains non-executing.
 - [x] Add disposable PostgreSQL lifecycle verification and Worker CI.
-- [ ] Add and verify real task handlers in later agent/provider stages.
+- [x] Implement the script-generation handler, OpenAI primary/Gemini fallback adapters, immutable script outputs, and retry-safe usage persistence in PR #28.
+- [x] Display generated scripts in Android and bind the approval action to the visible content version.
+- [ ] Merge and verify PR #28 before applying its migration to live Supabase.
 - [ ] Apply the Worker migration to live FVDC Supabase only after separate approval.
 - [ ] Provision the dedicated Worker login and choose persistent hosting.
 - [ ] Verify the deployed Worker restart/recovery behavior in its actual runtime.
 
 ## Stage 5 — Specialized production agents
-- Script generation and review.
+- [x] Implement script generation and manual review gate in PR #28; live activation pending.
 - Voice generation.
 - Image and visual generation.
 - Video assembly, subtitles, and rendering.
@@ -67,8 +69,8 @@ This roadmap describes intended work. A stage is complete only after its impleme
 - Approval RPC enforces latest-decision semantics and links final-video approval to its source script version; regression assertions pass in disposable PostgreSQL.
 - API typecheck, unit/HTTP tests, and build passed in PR CI and post-merge CI.
 - Live Supabase migration, authentication, persistence, RPC, approval, idempotency, and cross-user RLS behavior have not yet been demonstrated.
-- A persistent Worker foundation exists, but it is disabled by default and has no production handlers or hosting.
-- AI provider routing defaults and a non-blocking usage-ledger/alerting layer are implemented as source; the migration is not yet applied, no provider adapter or credentials are configured, and no AI calls are made.
+- A persistent Worker foundation and script-generation handler exist in source; the Worker remains disabled by default and has no production hosting or credentials.
+- OpenAI/Gemini provider adapters, script generation, owner-scoped script storage, non-blocking usage ledger/alerts, and manual approval transition are implemented in PR #28. The PR must be merged; migrations are not applied live, credentials/prices/worker hosting are not configured, and no AI calls have been made.
 - The initial native Android client uses Kotlin, Jetpack Compose, Supabase Auth HTTP endpoints, Android Keystore-backed session storage, and the existing FVDC API contracts. Device verification is pending.
 - Social integrations, web client, and production deployment are not implemented.
 - A reproducible npm lockfile and GitHub branch-protection administration remain outstanding.
