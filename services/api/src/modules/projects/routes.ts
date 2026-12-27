@@ -52,6 +52,9 @@ export async function registerProjectRoutes(
       },
     },
   }, async (request, reply) => {
+    const name = request.body.name.trim();
+    if (!name) return reply.code(400).send({ error: "Project name cannot be empty." });
+
     try {
       const created = await supabaseRequest<ProjectRecord[]>(
         config,
@@ -61,7 +64,7 @@ export async function registerProjectRoutes(
           method: "POST",
           headers: { Prefer: "return=representation" },
           body: JSON.stringify({
-            name: request.body.name.trim(),
+            name,
             description: request.body.description?.trim() ?? "",
             owner_id: request.userId,
           }),
@@ -103,7 +106,10 @@ export async function registerProjectRoutes(
   }, async (request, reply) => {
     try {
       const body = { ...request.body };
-      if (body.name !== undefined) body.name = body.name.trim();
+      if (body.name !== undefined) {
+        body.name = body.name.trim();
+        if (!body.name) return reply.code(400).send({ error: "Project name cannot be empty." });
+      }
       if (body.description !== undefined) body.description = body.description.trim();
       const rows = await supabaseRequest<ProjectRecord[]>(
         config,
