@@ -1,4 +1,4 @@
-# FVDC Architecture (proposed)
+# FVDC Architecture
 
 ## 1. Scope
 
@@ -11,11 +11,11 @@ The initial product targets web and Android. Its operating model is hybrid: auto
 - **Web client:** project dashboard, idea intake, script review, production status, asset preview, approvals, and analytics.
 - **Android client:** mobile access to projects, notifications, reviews, and approval actions.
 - **API:** authentication-aware application boundary, validation, project management, workflow orchestration, and audit events.
-- **Orchestrator:** creates and coordinates durable workflow tasks and specialized agent requests.
-- **Worker:** executes long-running jobs such as media generation, rendering, and external API calls.
+- **Orchestrator:** creates workflow runs and durable ordered tasks, applies idempotency rules, and records approvals and events.
+- **Worker (future stage):** claims and executes long-running tasks such as media generation, rendering, and external API calls.
 - **Database:** persistent records for users, projects, workflow runs, tasks, approvals, assets, and audit history.
-- **Object storage:** generated audio, images, video, subtitles, and exports.
-- **Specialized agents:** scriptwriting, voice, visual generation, editing assistance, publication preparation, and analytics.
+- **Object storage (future stage):** generated audio, images, video, subtitles, and exports.
+- **Specialized agents (future stage):** scriptwriting, voice, visual generation, editing assistance, publication preparation, and analytics.
 - **External integrations:** AI and audiovisual providers, plus social platforms when explicitly configured.
 
 ## 3. Production lifecycle
@@ -31,75 +31,59 @@ The initial product targets web and Android. Its operating model is hybrid: auto
 9. Publication requires a separate explicit approval.
 10. Results and analytics recorded.
 
-Every long-running operation should have a durable status, retry policy, timestamps, and traceable errors.
+Every long-running operation must have a durable status, retry policy, timestamps, and traceable errors.
 
 ## 4. Human approval and safety boundaries
 
 - Script approval does not imply final-video approval.
 - Final-video approval does not imply publication approval.
-- Publication must be blocked unless an authorized user explicitly approves the exact destination and content.
+- Publication must be blocked unless an authorized user explicitly approves the exact content version and destination.
 - Failed or uncertain jobs must not be marked successful.
 - Sensitive actions must create auditable records.
+- An approval decision is a record only; it does not itself publish content.
 
-## 5. Persistence design (proposed; not implemented)
+## 5. Persistence model
 
-The persistent data model should be designed around PostgreSQL transactions and explicit ownership boundaries. The following is a conceptual model only; it is not a migration, a live schema, or a connected database.
+The initial identity migration defines `profiles` and `projects`. The Level 9 source migration adds:
 
-| Record | Purpose | Important relationships and controls |
-| --- | --- | --- |
-| `profiles` | Application profile linked to the authentication subject | One profile per auth subject; never store passwords here |
-| `projects` | User-owned content projects | `owner_id`; status; timestamps; ownership checked on every API request |
-| `workflow_runs` | One production attempt for a project | `project_id`; requested stages; current status; correlation ID |
-| `tasks` | Durable work units for orchestration and workers | `run_id`; task type; attempt count; lease; idempotency key; bounded retry state |
-| `approvals` | Human decisions at script, final-output, and publication gates | actor, target version, decision, timestamp, and immutable decision history |
-| `assets` | Metadata for generated media and exports | project/run ownership, storage key, media type, checksum, size, lifecycle status |
-| `audit_events` | Security-sensitive and workflow transitions | actor, action, target, timestamp, correlation ID; append-only access policy |
+| Table | Purpose |
+| --- | --- |
+| `workflows` | Owner-scoped production workflow definition |
+| `workflow_runs` | One execution attempt for a workflow and project |
+| `workflow_tasks` | Ordered work units, status, bounded attempt count, and scheduling metadata |
+| `workflow_events` | Owner-scoped append-only audit history |
+| `workflow_approvals` | Script, final-video, and publication decisions bound to a content version |
+| `workflow_idempotency` | Owner-scoped request keys that prevent duplicate workflow creation |
 
-### Data integrity and isolation
+The migration is source code only until it is separately reviewed and applied to the dedicated FVDC Supabase project. No live schema or database behavior is implied.
 
-- Use foreign keys and appropriate unique constraints for ownership and idempotency.
-- Scope project, run, task, asset, and approval access to the authenticated owner or an explicitly authorized collaborator.
-- If Supabase is selected, enable and test Row Level Security for every user-accessible table; service-role credentials must remain server-side and must never be exposed to web or Android clients.
-- Do not trust a client-supplied owner ID. Derive the actor from a verified authentication context.
-- Store media binaries in private object storage and authorize access through short-lived, scoped access mechanisms.
-- Keep publication approval separate from content approval and bind it to the exact asset version and destination.
+## 6. Workflow reliability
 
-### Workflow reliability
+- Workflow, run, initial tasks, audit event, and idempotency record are created in one PostgreSQL RPC transaction.
+- Idempotency is scoped to the authenticated owner and serialized for concurrent requests.
+- Run transitions are constrained by an explicit domain state machine.
+- Retry delay calculation is bounded; actual retry execution belongs to the future worker.
+- Task claims, leases, recovery, and automatic state advancement are not yet implemented.
+- RLS and explicit owner checks protect the workflow RPC boundary.
+- Approval RPCs require the run to be waiting for approval and bind the decision to a content version. Final-video approval requires an approved script; publication approval requires an approved final video and an explicit destination.
 
-- Create workflow runs and their initial tasks in one database transaction.
-- Use idempotency keys to prevent duplicate task creation and duplicate external actions.
-- Use bounded retries with backoff, explicit terminal failure states, and lease expiry for abandoned worker claims.
-- Consider a transactional outbox before dispatching jobs to an external queue, so committed database state cannot silently diverge from queued work.
-- Record state transitions and correlation IDs so retries and failures can be traced.
+## 7. Security and operations
 
-### Operations and lifecycle
-
-- Introduce versioned migrations only after the database provider and schema are approved.
+- Derive the actor from a verified authentication context; never trust a client-supplied owner ID.
+- Keep privileged credentials server-side and never expose them to web or Android clients.
+- Scope all user-accessible records to the authenticated owner.
+- Keep development, test, and production data resources separate.
 - Define backup, restore, retention, deletion, and export policies before production data is stored.
-- Test authorization and tenant isolation with positive and negative cases, including attempts to access another user's project or assets.
-- Separate development, test, and production data resources and credentials.
+- Test authorization and tenant isolation with positive and negative cases.
+- Use structured logs, correlation IDs, task-level status, and secret redaction.
 
-No Supabase project, database, storage bucket, migration, authentication provider, or external integration is connected by this design document.
+## 8. Deferred decisions
 
-## 6. Technology decisions still open
-
-The following must be evaluated before selecting a stack or adding dependencies:
-
-- Web framework and UI architecture.
-- Android implementation approach.
-- API language and framework.
 - Worker runtime and queue mechanism.
 - AI provider strategy, model routing, and spending limits.
 - Voice, image, video, and rendering providers.
 - Social platform integrations and their permissions.
+- Web framework and Android implementation approach.
 - Hosting, monitoring, backups, and retention policies.
 
-No paid service or external integration is enabled by this document.
-
-## 7. Reliability and observability
-
-The implementation should include structured logs, correlation IDs, task-level status, bounded retries, idempotency for external actions, health checks, and operational alerts. Secrets must be redacted from logs.
-
-## 8. Deployment environments
-
-Development, testing, and production must use separate credentials and data resources. Production migrations and deployments require review and a recoverable backup strategy.
+No paid service, media provider, queue, storage bucket, or social integration is enabled by this stage.
