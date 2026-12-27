@@ -1,3 +1,5 @@
+begin;
+
 -- Runs only against the disposable PostgreSQL service created by CI.
 -- It never reads or connects to the FVDC Supabase project.
 
