@@ -21,6 +21,7 @@ jobs:
   api:
     name: API checks
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: services/api
@@ -34,12 +35,12 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: npm install
+        run: npm install --no-audit --no-fund
 
       - name: Type check
         run: npm run typecheck
 
-      - name: Run tests
+      - name: Run unit and HTTP integration tests
         run: npm test
 
       - name: Build

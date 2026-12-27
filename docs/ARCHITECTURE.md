@@ -41,9 +41,45 @@ Every long-running operation should have a durable status, retry policy, timesta
 - Failed or uncertain jobs must not be marked successful.
 - Sensitive actions must create auditable records.
 
-## 5. Data ownership
+## 5. Persistence design (proposed; not implemented)
 
-Supabase is a proposed option for authentication, PostgreSQL, and object storage. A dedicated FVDC project must be created and verified before use. The database remains the source of truth for durable workflow state; client-side state is not authoritative.
+The persistent data model should be designed around PostgreSQL transactions and explicit ownership boundaries. The following is a conceptual model only; it is not a migration, a live schema, or a connected database.
+
+| Record | Purpose | Important relationships and controls |
+| --- | --- | --- |
+| `profiles` | Application profile linked to the authentication subject | One profile per auth subject; never store passwords here |
+| `projects` | User-owned content projects | `owner_id`; status; timestamps; ownership checked on every API request |
+| `workflow_runs` | One production attempt for a project | `project_id`; requested stages; current status; correlation ID |
+| `tasks` | Durable work units for orchestration and workers | `run_id`; task type; attempt count; lease; idempotency key; bounded retry state |
+| `approvals` | Human decisions at script, final-output, and publication gates | actor, target version, decision, timestamp, and immutable decision history |
+| `assets` | Metadata for generated media and exports | project/run ownership, storage key, media type, checksum, size, lifecycle status |
+| `audit_events` | Security-sensitive and workflow transitions | actor, action, target, timestamp, correlation ID; append-only access policy |
+
+### Data integrity and isolation
+
+- Use foreign keys and appropriate unique constraints for ownership and idempotency.
+- Scope project, run, task, asset, and approval access to the authenticated owner or an explicitly authorized collaborator.
+- If Supabase is selected, enable and test Row Level Security for every user-accessible table; service-role credentials must remain server-side and must never be exposed to web or Android clients.
+- Do not trust a client-supplied owner ID. Derive the actor from a verified authentication context.
+- Store media binaries in private object storage and authorize access through short-lived, scoped access mechanisms.
+- Keep publication approval separate from content approval and bind it to the exact asset version and destination.
+
+### Workflow reliability
+
+- Create workflow runs and their initial tasks in one database transaction.
+- Use idempotency keys to prevent duplicate task creation and duplicate external actions.
+- Use bounded retries with backoff, explicit terminal failure states, and lease expiry for abandoned worker claims.
+- Consider a transactional outbox before dispatching jobs to an external queue, so committed database state cannot silently diverge from queued work.
+- Record state transitions and correlation IDs so retries and failures can be traced.
+
+### Operations and lifecycle
+
+- Introduce versioned migrations only after the database provider and schema are approved.
+- Define backup, restore, retention, deletion, and export policies before production data is stored.
+- Test authorization and tenant isolation with positive and negative cases, including attempts to access another user's project or assets.
+- Separate development, test, and production data resources and credentials.
+
+No Supabase project, database, storage bucket, migration, authentication provider, or external integration is connected by this design document.
 
 ## 6. Technology decisions still open
 

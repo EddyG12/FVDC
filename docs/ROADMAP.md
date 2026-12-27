@@ -9,7 +9,7 @@ This roadmap describes intended work. A stage is complete only after its impleme
 - Establish reviewed pull-request workflow and branch protection where supported.
 
 ## Stage 2 — Identity and data
-- Provision a dedicated FVDC Supabase project.
+- Provision a dedicated FVDC Supabase project only after explicit approval.
 - Define schema and migrations for users, projects, workflow runs, tasks, approvals, assets, and audit events.
 - Implement authentication and authorization.
 - Verify isolation between users and projects.
@@ -46,7 +46,11 @@ This roadmap describes intended work. A stage is complete only after its impleme
 - Verify backups, recovery, access controls, and operational monitoring.
 - Document release and rollback procedures.
 
-## Current verified status
-- GitHub repository exists.
-- Initial documentation and safe configuration baseline are being established.
-- No application feature, external integration, deployment, or production workflow is yet verified.
+## Current verified repository baseline
+- GitHub repository and initial documentation exist.
+- Backend uses TypeScript, Fastify 5, and Node.js 22 in CI.
+- The API currently exposes only `GET /health`.
+- The existing health/configuration tests are retained.
+- This branch adds a real loopback HTTP integration test and a proposed persistence model.
+- No authentication, database, worker, AI provider, media provider, social integration, or deployment is implemented or connected.
+- npm lockfile generation and GitHub branch-protection administration remain outstanding due to current tool/network permission limits.
