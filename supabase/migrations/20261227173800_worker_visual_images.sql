@@ -68,7 +68,7 @@ begin
     or p_source_script_version is null or length(p_source_script_version) not between 1 and 160
     or p_scene_number is null or p_scene_number not between 1 and 8
     or p_heading is null or length(p_heading) not between 1 and 300
-    or p_file_name is distinct from ('fvdc-escena-' || p_scene_number || '.png')
+    or p_file_name is distinct from ('fvdc-escena-' || p_scene_number::text || '.png')
     or p_storage_path is null or length(p_storage_path) not between 1 and 500
     or p_file_size_bytes is null or p_file_size_bytes not between 24 and 5242880 then
     raise exception 'invalid_visual_output' using errcode = '22023';
@@ -83,6 +83,12 @@ begin
 
   if not found then
     raise exception 'visual_task_lease_invalid' using errcode = '42501';
+  end if;
+
+  if p_storage_path is distinct from (
+    v_task.run_id::text || '/' || v_task.id::text || '/scene-' || p_scene_number::text || '.png'
+  ) then
+    raise exception 'invalid_visual_storage_path' using errcode = '22023';
   end if;
 
   select * into v_approval
