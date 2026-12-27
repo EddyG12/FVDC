@@ -440,7 +440,7 @@ private fun WorkflowScreen(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Producción", style = MaterialTheme.typography.titleLarge)
-        Text("Crear una ejecución con aprobación obligatoria del guion y del video final.")
+        Text("Crear una ejecución con aprobación obligatoria del guion y del video final. Después del guion aprobado se habilitan la planificación de narración y escenas visuales.")
         OutlinedTextField(
             value = projectId,
             onValueChange = onProjectIdChange,
