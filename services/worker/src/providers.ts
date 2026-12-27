@@ -72,6 +72,7 @@ async function generateOpenAi(brief: string, config: ProviderConfig, signal: Abo
       model: config.openAiModel,
       instructions: "Eres un guionista profesional. Produce un guion original, claro y listo para revisión humana. Devuelve únicamente el guion, con título, gancho inicial, escenas, narración y cierre. No afirmes hechos no respaldados por el brief.",
       input: brief,
+      max_output_tokens: 3000,
     }),
   }, signal);
   const output = Array.isArray(data.output) ? data.output as Array<Record<string, unknown>> : [];
@@ -96,7 +97,7 @@ async function generateGemini(brief: string, config: ProviderConfig, signal: Abo
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: "Eres un guionista profesional. Produce un guion original, claro y listo para revisión humana. Devuelve únicamente el guion, con título, gancho inicial, escenas, narración y cierre. No afirmes hechos no respaldados por el brief." }] },
       contents: [{ role: "user", parts: [{ text: brief }] }],
-      generationConfig: { temperature: 0.7 },
+      generationConfig: { temperature: 0.7, maxOutputTokens: 3000 },
     }),
   }, signal);
   const candidates = Array.isArray(data.candidates) ? data.candidates as Array<Record<string, unknown>> : [];
@@ -106,7 +107,7 @@ async function generateGemini(brief: string, config: ProviderConfig, signal: Abo
   const content = parts.map((part) => typeof part.text === "string" ? part.text : "").filter(Boolean).join("\n").trim();
   const usage = (data.usageMetadata && typeof data.usageMetadata === "object" ? data.usageMetadata : {}) as Record<string, unknown>;
   const inputTokens = nonNegativeInteger(usage.promptTokenCount);
-  const outputTokens = nonNegativeInteger(usage.candidatesTokenCount);
+  const outputTokens = nonNegativeInteger(usage.candidatesTokenCount) + nonNegativeInteger(usage.thoughtsTokenCount);
   if (content.length < 50 || inputTokens + outputTokens === 0) throw new ProviderRequestError("provider_empty_generation");
   return {
     content, contentVersion: version(content), provider: "gemini", model: config.geminiModel,
