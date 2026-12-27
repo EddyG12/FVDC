@@ -120,8 +120,45 @@ begin
   exception when check_violation then
     null;
   end;
+
+  -- A valid script version permits video approval and records its source version.
+  perform public.fvdc_submit_workflow_approval(
+    v_run_id, 'script', 'script-v2', 'approved', null
+  );
+  perform public.fvdc_submit_workflow_approval(
+    v_run_id, 'final_video', 'video-v2', 'approved', null
+  );
+
+  -- A later rejection of that video must block publication.
+  perform public.fvdc_submit_workflow_approval(
+    v_run_id, 'final_video', 'video-v2', 'rejected', null
+  );
+  begin
+    perform public.fvdc_submit_workflow_approval(
+      v_run_id, 'publication', 'video-v2', 'approved', 'test-destination'
+    );
+    raise exception 'SECURITY REGRESSION: rejected video still allowed publication';
+  exception when check_violation then
+    null;
+  end;
+
+  -- A new script version invalidates publication of a video based on an older script.
+  perform public.fvdc_submit_workflow_approval(
+    v_run_id, 'final_video', 'video-v3', 'approved', null
+  );
+  perform public.fvdc_submit_workflow_approval(
+    v_run_id, 'script', 'script-v3', 'approved', null
+  );
+  begin
+    perform public.fvdc_submit_workflow_approval(
+      v_run_id, 'publication', 'video-v3', 'approved', 'test-destination'
+    );
+    raise exception 'SECURITY REGRESSION: publication accepted video based on stale script';
+  exception when check_violation then
+    null;
+  end;
 end;
-$$;
+$;
 
 -- Verify owner isolation through RLS using the authenticated database role.
 set local role authenticated;
