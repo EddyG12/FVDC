@@ -1,0 +1,429 @@
+package com.fvdc.mobile.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.fvdc.mobile.data.ApprovalRequest
+import com.fvdc.mobile.data.AuthRepository
+import com.fvdc.mobile.data.ClientConfig
+import com.fvdc.mobile.data.FvdcApi
+import com.fvdc.mobile.data.Project
+import com.fvdc.mobile.data.SecureTokenStore
+import com.fvdc.mobile.data.WorkflowRun
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+private enum class HomeTab { PROJECTS, WORKFLOWS }
+
+@Composable
+fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
+    val auth = remember(config, tokenStore) { AuthRepository(config, tokenStore) }
+    val api = remember(config, auth) { FvdcApi(config, auth) }
+    val scope = rememberCoroutineScope()
+
+    var signedIn by remember { mutableStateOf(auth.currentTokens() != null) }
+    var loading by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var tab by remember { mutableStateOf(HomeTab.PROJECTS) }
+    var projects by remember { mutableStateOf<List<Project>>(emptyList()) }
+    var workflows by remember { mutableStateOf<List<WorkflowRun>>(emptyList()) }
+    var projectName by remember { mutableStateOf("") }
+    var projectDescription by remember { mutableStateOf("") }
+    var workflowProjectId by remember { mutableStateOf("") }
+    var selectedRun by remember { mutableStateOf<WorkflowRun?>(null) }
+    var approvalType by remember { mutableStateOf("script") }
+    var contentVersion by remember { mutableStateOf("") }
+    var destination by remember { mutableStateOf("") }
+
+    fun loadData() {
+        scope.launch {
+            loading = true
+            message = ""
+            try {
+                projects = api.projects()
+                workflows = api.workflows()
+            } catch (error: Exception) {
+                message = error.message ?: "No se pudieron cargar los datos."
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    LaunchedEffect(signedIn) {
+        if (signedIn) {
+            if (auth.currentTokens() != null) {
+                loadData()
+            } else {
+                signedIn = false
+            }
+        }
+    }
+
+    if (!signedIn) {
+        LoginScreen(
+            config = config,
+            email = email,
+            password = password,
+            message = message,
+            loading = loading,
+            onEmailChange = { email = it },
+            onPasswordChange = { password = it },
+            onSignIn = {
+                scope.launch {
+                    loading = true
+                    message = ""
+                    try {
+                        auth.signIn(email.trim(), password)
+                        signedIn = true
+                        password = ""
+                    } catch (error: Exception) {
+                        message = error.message ?: "No se pudo iniciar sesión."
+                    } finally {
+                        loading = false
+                    }
+                }
+            },
+        )
+        return
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize().padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column {
+                Text("FVDC", style = MaterialTheme.typography.headlineMedium)
+                Text("Fábrica Viral de Contenido", style = MaterialTheme.typography.bodySmall)
+            }
+            OutlinedButton(onClick = {
+                scope.launch {
+                    auth.signOut()
+                    signedIn = false
+                    projects = emptyList()
+                    workflows = emptyList()
+                    message = "Sesión cerrada."
+                }
+            }) { Text("Salir") }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (tab == HomeTab.PROJECTS) Button(onClick = { tab = HomeTab.PROJECTS }) { Text("Proyectos") }
+            else OutlinedButton(onClick = { tab = HomeTab.PROJECTS }) { Text("Proyectos") }
+            if (tab == HomeTab.WORKFLOWS) Button(onClick = { tab = HomeTab.WORKFLOWS }) { Text("Producción") }
+            else OutlinedButton(onClick = { tab = HomeTab.WORKFLOWS }) { Text("Producción") }
+            OutlinedButton(onClick = { loadData() }) { Text("Actualizar") }
+        }
+
+        if (loading) CircularProgressIndicator()
+        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+
+        if (tab == HomeTab.PROJECTS) {
+            ProjectScreen(
+                projects = projects,
+                name = projectName,
+                description = projectDescription,
+                onNameChange = { projectName = it },
+                onDescriptionChange = { projectDescription = it },
+                onCreate = {
+                    scope.launch {
+                        loading = true
+                        message = ""
+                        try {
+                            api.createProject(projectName.trim(), projectDescription.trim())
+                            projectName = ""
+                            projectDescription = ""
+                            projects = api.projects()
+                            message = "Proyecto creado."
+                        } catch (error: Exception) {
+                            message = error.message ?: "No se pudo crear el proyecto."
+                        } finally {
+                            loading = false
+                        }
+                    }
+                },
+            )
+        } else {
+            WorkflowScreen(
+                projects = projects,
+                workflows = workflows,
+                projectId = workflowProjectId,
+                selectedRun = selectedRun,
+                approvalType = approvalType,
+                contentVersion = contentVersion,
+                destination = destination,
+                onProjectIdChange = { workflowProjectId = it },
+                onSelectedRun = { selectedRun = it },
+                onApprovalTypeChange = { approvalType = it },
+                onContentVersionChange = { contentVersion = it },
+                onDestinationChange = { destination = it },
+                onCreateWorkflow = {
+                    scope.launch {
+                        loading = true
+                        message = ""
+                        try {
+                            api.createWorkflow(workflowProjectId.trim(), UUID.randomUUID().toString(), listOf("script", "assembly"))
+                            workflows = api.workflows()
+                            message = "Ejecución creada. La aprobación del guion seguirá siendo obligatoria."
+                        } catch (error: Exception) {
+                            message = error.message ?: "No se pudo crear la ejecución."
+                        } finally {
+                            loading = false
+                        }
+                    }
+                },
+                onSubmitApproval = { decision ->
+                    val run = selectedRun
+                    if (run != null) {
+                        scope.launch {
+                            loading = true
+                            message = ""
+                            try {
+                                api.submitApproval(
+                                    run.id,
+                                    ApprovalRequest(
+                                        approvalType = approvalType,
+                                        contentVersion = contentVersion.trim(),
+                                        decision = decision,
+                                        destination = destination.trim().ifBlank { null },
+                                    ),
+                                )
+                                selectedRun = null
+                                contentVersion = ""
+                                destination = ""
+                                workflows = api.workflows()
+                                message = "Decisión registrada. No se ha publicado contenido."
+                            } catch (error: Exception) {
+                                message = error.message ?: "No se pudo registrar la decisión."
+                            } finally {
+                                loading = false
+                            }
+                        }
+                    }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun LoginScreen(
+    config: ClientConfig,
+    email: String,
+    password: String,
+    message: String,
+    loading: Boolean,
+    onEmailChange: (String) -> Unit,
+    onPasswordChange: (String) -> Unit,
+    onSignIn: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text("FVDC", style = MaterialTheme.typography.headlineLarge)
+        Text("Acceso seguro a tu fábrica de contenido.")
+        Spacer(Modifier.height(20.dp))
+        if (!config.isConfigured) {
+            Text(
+                "Falta configuración. Define FVDC_API_BASE_URL, SUPABASE_URL y SUPABASE_PUBLISHABLE_KEY en el entorno de compilación.",
+                color = MaterialTheme.colorScheme.error,
+            )
+            Spacer(Modifier.height(12.dp))
+        }
+        OutlinedTextField(
+            value = email,
+            onValueChange = onEmailChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Correo electrónico") },
+            singleLine = true,
+        )
+        OutlinedTextField(
+            value = password,
+            onValueChange = onPasswordChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Contraseña") },
+            visualTransformation = PasswordVisualTransformation(),
+            singleLine = true,
+        )
+        Spacer(Modifier.height(12.dp))
+        Button(
+            onClick = onSignIn,
+            enabled = config.isConfigured && !loading && email.isNotBlank() && password.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            if (loading) CircularProgressIndicator()
+            else Text("Iniciar sesión")
+        }
+        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+    }
+}
+
+@Composable
+private fun ProjectScreen(
+    projects: List<Project>,
+    name: String,
+    description: String,
+    onNameChange: (String) -> Unit,
+    onDescriptionChange: (String) -> Unit,
+    onCreate: () -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Proyectos", style = MaterialTheme.typography.titleLarge)
+        OutlinedTextField(
+            value = name,
+            onValueChange = onNameChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Nombre del proyecto") },
+            singleLine = true,
+        )
+        OutlinedTextField(
+            value = description,
+            onValueChange = onDescriptionChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Descripción") },
+        )
+        Button(onClick = onCreate, enabled = name.isNotBlank()) { Text("Crear proyecto") }
+        HorizontalDivider()
+        if (projects.isEmpty()) Text("Todavía no hay proyectos.")
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(projects, key = { it.id }) { project ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text(project.name, style = MaterialTheme.typography.titleMedium)
+                        if (project.description.isNotBlank()) Text(project.description)
+                        Text("Estado: ${project.status}", style = MaterialTheme.typography.bodySmall)
+                        Text("ID: ${project.id}", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkflowScreen(
+    projects: List<Project>,
+    workflows: List<WorkflowRun>,
+    projectId: String,
+    selectedRun: WorkflowRun?,
+    approvalType: String,
+    contentVersion: String,
+    destination: String,
+    onProjectIdChange: (String) -> Unit,
+    onSelectedRun: (WorkflowRun) -> Unit,
+    onApprovalTypeChange: (String) -> Unit,
+    onContentVersionChange: (String) -> Unit,
+    onDestinationChange: (String) -> Unit,
+    onCreateWorkflow: () -> Unit,
+    onSubmitApproval: (String) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Producción", style = MaterialTheme.typography.titleLarge)
+        Text("Crear una ejecución con aprobación obligatoria del guion y del video final.")
+        OutlinedTextField(
+            value = projectId,
+            onValueChange = onProjectIdChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("ID del proyecto") },
+            singleLine = true,
+        )
+        if (projects.isNotEmpty()) {
+            Text("Proyectos disponibles: ${projects.joinToString { it.name + " (" + it.id + ")" }}", style = MaterialTheme.typography.bodySmall)
+        }
+        Button(onClick = onCreateWorkflow, enabled = projectId.isNotBlank()) {
+            Text("Crear ejecución básica")
+        }
+        HorizontalDivider()
+        Text("Ejecuciones", style = MaterialTheme.typography.titleMedium)
+        LazyColumn(
+            modifier = Modifier.weight(if (selectedRun == null) 1f else 0.65f),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            items(workflows, key = { it.id }) { run ->
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("Estado: ${run.status}", style = MaterialTheme.typography.titleMedium)
+                        Text("Proyecto: ${run.projectId}", style = MaterialTheme.typography.bodySmall)
+                        Text("Ejecución: ${run.id}", style = MaterialTheme.typography.labelSmall)
+                        OutlinedButton(onClick = { onSelectedRun(run) }) { Text("Revisar aprobación") }
+                    }
+                }
+            }
+        }
+        if (selectedRun != null) {
+            HorizontalDivider()
+            Text("Registrar decisión humana", style = MaterialTheme.typography.titleMedium)
+            Text("Ejecución: ${selectedRun.id}", style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(
+                value = approvalType,
+                onValueChange = onApprovalTypeChange,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Tipo: script, final_video o publication") },
+                singleLine = true,
+            )
+            OutlinedTextField(
+                value = contentVersion,
+                onValueChange = onContentVersionChange,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Versión exacta del contenido") },
+                singleLine = true,
+            )
+            if (approvalType == "publication") {
+                OutlinedTextField(
+                    value = destination,
+                    onValueChange = onDestinationChange,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Destino de publicación") },
+                    singleLine = true,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { onSubmitApproval("approved") },
+                    enabled = contentVersion.isNotBlank() &&
+                        approvalType in listOf("script", "final_video", "publication") &&
+                        (approvalType != "publication" || destination.isNotBlank()),
+                ) { Text("Aprobar") }
+                OutlinedButton(
+                    onClick = { onSubmitApproval("rejected") },
+                    enabled = contentVersion.isNotBlank() &&
+                        approvalType in listOf("script", "final_video", "publication") &&
+                        (approvalType != "publication" || destination.isNotBlank()),
+                ) { Text("Rechazar") }
+            }
+            Text("Esta acción registra una decisión; no publica contenido.", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
