@@ -632,6 +632,8 @@ begin
     update public.workflow_runs set status = 'queued' where id = new.run_id;
   elsif new.decision = 'approved' and new.approval_type = 'final_video' then
     update public.workflow_runs set status = 'completed' where id = new.run_id;
+  elsif new.decision = 'rejected' and new.approval_type in ('script', 'final_video') then
+    update public.workflow_runs set status = 'waiting_approval' where id = new.run_id;
   end if;
   return new;
 end;
