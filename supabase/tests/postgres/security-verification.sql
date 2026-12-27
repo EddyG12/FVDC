@@ -421,7 +421,7 @@ begin
   -- A later rejection of that video must block publication.
   update public.workflow_runs set status = 'waiting_approval' where id = v_run_id;
   perform public.fvdc_submit_workflow_approval(
-    v_run_id, 'final_video', 'video-v2', 'rejected', null
+    v_run_id, 'final_video', pg_catalog.repeat('a', 64), 'rejected', null
   );
   -- Publication decisions are accepted only after the final-video gate has been resolved.
   update public.workflow_runs set status = 'completed' where id = v_run_id;
