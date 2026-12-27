@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { buildApp } from "../src/app.js";
+
+const USER_ID = "11111111-1111-4111-8111-111111111111";
+const ACCESS_TOKEN = "fvdc-test-access-token";
+const PUBLISHABLE_KEY = "sb_publishable_test-key";
+
+async function withFetchMock(
+  implementation: typeof fetch,
+  run: () => Promise<void>,
+): Promise<void> {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = implementation;
+  try {
+    await run();
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+}
+
+function jsonResponse(value: unknown, status = 200): Response {
+  return new Response(JSON.stringify(value), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+}
+
+function app() {
+  return buildApp({
+    host: "127.0.0.1",
+    port: 3000,
+    logLevel: "info",
+    supabaseUrl: "https://fvdc-test.supabase.co",
+    supabasePublishableKey: PUBLISHABLE_KEY,
+  });
+}
+
+test("workflow endpoints require a bearer token", async () => {
+  const server = app();
+  try {
+    const response = await server.inject({ method: "GET", url: "/workflows" });
+    assert.equal(response.statusCode, 401);
+    assert.deepEqual(response.json(), { error: "Authentication required." });
+  } finally {
+    await server.close();
+  }
+});
+
+test("workflow creation validates stage names before calling Supabase", async () => {
+  let rpcCalled = false;
+  await withFetchMock(async (input) => {
+    if (String(input).endsWith("/auth/v1/user")) return jsonResponse({ id: USER_ID });
+    rpcCalled = true;
+    return jsonResponse({});
+  }, async () => {
+    const server = app();
+    try {
+      const response = await server.inject({
+        method: "POST",
+        url: "/workflows",
+        headers: { authorization: `Bearer ${ACCESS_TOKEN}` },
+        payload: {
+          project_id: "22222222-2222-4222-8222-222222222222",
+          idempotency_key: "request-0001",
+          stages: ["script", "publish_now"],
+        },
+      });
+      assert.equal(response.statusCode, 400);
+      assert.equal(rpcCalled, false);
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+test("workflow creation calls the transactional RPC with the verified user token", async () => {
+  const calls: Array<{ url: string; headers: Headers; body: string }> = [];
+  await withFetchMock(async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/auth/v1/user")) return jsonResponse({ id: USER_ID });
+    calls.push({
+      url,
+      headers: new Headers(init?.headers),
+      body: String(init?.body),
+    });
+    return jsonResponse({
+      id: "33333333-3333-4333-8333-333333333333",
+      status: "queued",
+    });
+  }, async () => {
+    const server = app();
+    try {
+      const response = await server.inject({
+        method: "POST",
+        url: "/workflows",
+        headers: { authorization: `Bearer ${ACCESS_TOKEN}` },
+        payload: {
+          project_id: "22222222-2222-4222-8222-222222222222",
+          idempotency_key: "request-0001",
+          stages: ["script", "voice", "visuals", "assembly"],
+        },
+      });
+      assert.equal(response.statusCode, 201);
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0]?.url, "https://fvdc-test.supabase.co/rest/v1/rpc/fvdc_create_workflow_run");
+      assert.equal(calls[0]?.headers.get("authorization"), `Bearer ${ACCESS_TOKEN}`);
+      assert.equal(calls[0]?.headers.get("apikey"), PUBLISHABLE_KEY);
+      assert.deepEqual(JSON.parse(calls[0]?.body ?? "{}"), {
+        p_project_id: "22222222-2222-4222-8222-222222222222",
+        p_idempotency_key: "request-0001",
+        p_stages: ["script", "voice", "visuals", "assembly"],
+      });
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+test("publication approval requires an explicit destination", async () => {
+  let rpcCalled = false;
+  await withFetchMock(async (input) => {
+    if (String(input).endsWith("/auth/v1/user")) return jsonResponse({ id: USER_ID });
+    rpcCalled = true;
+    return jsonResponse({});
+  }, async () => {
+    const server = app();
+    try {
+      const response = await server.inject({
+        method: "POST",
+        url: "/workflow-runs/33333333-3333-4333-8333-333333333333/approvals",
+        headers: { authorization: `Bearer ${ACCESS_TOKEN}` },
+        payload: {
+          approval_type: "publication",
+          content_version: "sha256:content-version-1",
+          decision: "approved",
+        },
+      });
+      assert.equal(response.statusCode, 400);
+      assert.equal(rpcCalled, false);
+    } finally {
+      await server.close();
+    }
+  });
+});
