@@ -102,6 +102,34 @@ async function latestApprovedScriptVersion(
     : null;
 }
 
+async function readBytesLimited(response: Response, maximumBytes: number): Promise<Uint8Array | null> {
+  if (!response.body) return new Uint8Array();
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const part = await reader.read();
+      if (part.done) break;
+      total += part.value.byteLength;
+      if (total > maximumBytes) {
+        await reader.cancel();
+        return null;
+      }
+      chunks.push(part.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const result = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    result.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return result;
+}
+
 async function parseBody(request: Request): Promise<JsonObject | null> {
   try {
     const value: unknown = await request.json();
@@ -454,8 +482,8 @@ async function route(
         cache: "no-store", redirect: "error", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       if (!response.ok) return error("Could not retrieve the private final video.", response.status === 404 ? 404 : 502);
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      if (bytes.length < 1024 || bytes.length > MAX_VIDEO_BYTES || new TextDecoder().decode(bytes.slice(4, 8)) !== "ftyp")
+      const bytes = await readBytesLimited(response, MAX_VIDEO_BYTES);
+      if (!bytes || bytes.length < 1024 || new TextDecoder().decode(bytes.slice(4, 8)) !== "ftyp")
         return error("Stored final video is invalid.", 502);
       return new Response(bytes, { status: 200, headers: { ...CORS_HEADERS, "content-type": "video/mp4",
         "content-length": String(bytes.length), "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
