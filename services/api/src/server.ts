@@ -1,15 +1,7 @@
-import { buildApp } from "./app.js";
-import { loadConfig } from "./config/env.js";
-
-const config = loadConfig();
-const app = buildApp();
+import { startServer } from "./start.js";
 
 try {
-  await app.listen({
-    host: config.host,
-    port: config.port,
-  });
-} catch (error) {
-  app.log.error(error);
+  await startServer();
+} catch {
   process.exitCode = 1;
 }
