@@ -9,9 +9,15 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.IOException
 
+interface SessionTokenStorage {
+    fun save(tokens: SessionTokens)
+    fun read(): SessionTokens?
+    fun clear()
+}
+
 class AuthRepository(
     private val config: ClientConfig,
-    private val tokenStore: SecureTokenStore,
+    private val tokenStore: SessionTokenStorage,
     private val http: OkHttpClient = OkHttpClient(),
 ) {
     suspend fun signIn(email: String, password: String) = withContext(Dispatchers.IO) {
@@ -21,6 +27,15 @@ class AuthRepository(
             body = JSONObject().put("email", email).put("password", password),
         )
         tokenStore.save(parseTokens(response))
+    }
+
+    suspend fun requestPasswordReset(email: String) = withContext(Dispatchers.IO) {
+        requireConfigured()
+        require(email.isNotBlank()) { "Escribe tu correo electrónico para recuperar la contraseña." }
+        request(
+            path = "/auth/v1/recover",
+            body = JSONObject().put("email", email),
+        )
     }
 
     suspend fun refreshSession(): Boolean = withContext(Dispatchers.IO) {
@@ -58,7 +73,7 @@ class AuthRepository(
 
     private fun requireConfigured() {
         check(config.isConfigured) {
-            "Configura FVDC_API_BASE_URL, SUPABASE_URL y SUPABASE_PUBLISHABLE_KEY para iniciar sesión."
+            "Falta configuración de FVDC o Supabase. Comprueba la configuración de compilación."
         }
         require(config.apiBaseUrl.startsWith("https://")) { "La API de FVDC debe usar HTTPS." }
         require(config.supabaseUrl.startsWith("https://")) { "Supabase debe usar HTTPS." }
@@ -72,14 +87,43 @@ class AuthRepository(
             .post(body.toString().toRequestBody("application/json; charset=utf-8".toMediaType()))
             .build()
 
-        http.newCall(request).execute().use { response ->
-            val text = response.body?.string().orEmpty()
-            if (!response.isSuccessful) {
-                val message = runCatching { JSONObject(text).optString("msg").ifBlank { JSONObject(text).optString("message") } }
-                    .getOrNull().orEmpty()
-                throw IOException(message.ifBlank { "Error de autenticación (${response.code})." })
+        val response = try {
+            http.newCall(request).execute()
+        } catch (error: IOException) {
+            throw IOException("No se pudo conectar con Supabase. Comprueba tu conexión e inténtalo de nuevo.", error)
+        }
+
+        response.use {
+            val text = it.body?.string().orEmpty()
+            if (!it.isSuccessful) {
+                throw IOException(authenticationError(it.code, text))
             }
-            return JSONObject(text)
+            return if (text.isBlank()) JSONObject() else JSONObject(text)
+        }
+    }
+
+    private fun authenticationError(status: Int, responseBody: String): String {
+        val payload = runCatching { JSONObject(responseBody) }.getOrNull()
+        val code = payload?.optString("error_code")
+            ?.ifBlank { payload.optString("code") }
+            ?.lowercase()
+            .orEmpty()
+        val description = payload?.optString("msg")
+            ?.ifBlank { payload.optString("message") }
+            ?.lowercase()
+            .orEmpty()
+
+        return when {
+            code == "invalid_credentials" || description.contains("invalid login credentials") ->
+                "Correo o contraseña incorrectos. Verifica los datos e inténtalo de nuevo."
+            code == "email_not_confirmed" || description.contains("email not confirmed") ->
+                "El correo electrónico aún no está confirmado. Revisa tu bandeja de entrada."
+            status == 429 ->
+                "Demasiados intentos. Espera un momento antes de volver a intentarlo."
+            status >= 500 ->
+                "El servicio de autenticación no está disponible temporalmente. Inténtalo más tarde."
+            else ->
+                "No se pudo completar la autenticación (HTTP $status). Revisa los datos e inténtalo de nuevo."
         }
     }
 
