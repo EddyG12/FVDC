@@ -39,3 +39,14 @@ These results validate the migration and assertions in the disposable test datab
 - A future worker/control-plane transition must set `waiting_approval` only after producing and freezing the corresponding content version.
 - No AI/media provider, queue, storage bucket, external service, or social publishing integration is connected.
 - Publication always remains a separate human-approved action and is not executed by this API.
+
+
+## Persistent Worker foundation (Level 10)
+
+- A separate Node.js Worker process lives in `services/worker` and uses a direct PostgreSQL connection with a dedicated `fvdc_worker` role, not user tokens or Supabase API keys.
+- Lifecycle RPCs atomically claim ordered tasks with `FOR UPDATE SKIP LOCKED`, issue lease tokens, renew heartbeats, record completion/failure, and recover expired leases.
+- Retry delay is exponential and capped at 15 minutes; database retry scheduling and max-attempt enforcement remain authoritative.
+- Completing `script` pauses the run for script approval; approval resumes queued work. Completing `assembly` pauses for final-video approval; approval completes the production run. Publication approval is a record only.
+- No production task handlers are registered yet. The Worker defaults to disabled and remains idle when there are no handlers.
+- The migration remains unapplied to live Supabase. A database administrator must separately provision a login as a member of `fvdc_worker`, and hosting must be selected later.
+- See `docs/WORKER.md` for configuration and operational boundaries.

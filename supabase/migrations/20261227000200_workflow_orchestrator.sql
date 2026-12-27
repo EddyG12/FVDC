@@ -239,9 +239,15 @@ begin
   if p_approval_type = 'publication' and coalesce(trim(p_destination), '') = '' then
     raise exception 'publication_destination_required' using errcode = '22023';
   end if;
-  if not exists (select 1 from public.workflow_runs r where r.id = p_run_id
-    and r.owner_id = v_owner and r.status = 'waiting_approval') then
-    raise exception 'workflow_not_waiting_for_approval' using errcode = 'P0002';
+  if not exists (
+    select 1 from public.workflow_runs r
+    where r.id = p_run_id and r.owner_id = v_owner
+      and (
+        (p_approval_type in ('script', 'final_video') and r.status = 'waiting_approval')
+        or (p_approval_type = 'publication' and r.status = 'completed')
+      )
+  ) then
+    raise exception 'workflow_not_at_approval_gate' using errcode = 'P0002';
   end if;
   -- Serialize decisions for this run so concurrent approvals cannot bypass ordering.
   perform pg_catalog.pg_advisory_xact_lock(
@@ -315,3 +321,325 @@ revoke all on function public.fvdc_create_workflow_run(uuid, text, text[]) from 
 grant execute on function public.fvdc_create_workflow_run(uuid, text, text[]) to authenticated;
 revoke all on function public.fvdc_submit_workflow_approval(uuid, text, text, text, text) from public, anon;
 grant execute on function public.fvdc_submit_workflow_approval(uuid, text, text, text, text) to authenticated;
+
+
+-- Persistent worker lifecycle. The dedicated role is NOLOGIN; a separate login
+-- can be provisioned by an administrator and granted membership after review.
+do $$
+begin
+  if not exists (select 1 from pg_roles where rolname = 'fvdc_worker') then
+    create role fvdc_worker nologin;
+  end if;
+end;
+$$;
+
+alter table public.workflow_tasks
+  add column if not exists payload jsonb not null default '{}'::jsonb,
+  add column if not exists result jsonb,
+  add column if not exists worker_id text,
+  add column if not exists lease_token uuid,
+  add column if not exists last_heartbeat_at timestamptz,
+  add column if not exists completed_at timestamptz,
+  add column if not exists last_error text;
+
+create index if not exists workflow_tasks_lease_idx
+  on public.workflow_tasks(status, locked_until)
+  where status = 'running';
+
+create or replace function public.fvdc_worker_claim(
+  p_worker_id text,
+  p_supported_types text[],
+  p_lease_seconds integer default 60
+)
+returns table (
+  task_id uuid, run_id uuid, task_type text, task_position integer,
+  attempt_count integer, max_attempts integer, lease_token uuid,
+  payload jsonb
+)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_task public.workflow_tasks%rowtype;
+  v_token uuid;
+begin
+  if session_user <> 'postgres'
+    and not pg_catalog.pg_has_role(session_user, 'fvdc_worker', 'member') then
+    raise exception 'worker_role_required' using errcode = '42501';
+  end if;
+  if coalesce(trim(p_worker_id), '') = '' or char_length(p_worker_id) > 120
+    or p_supported_types is null or cardinality(p_supported_types) = 0
+    or p_lease_seconds not between 15 and 3600 then
+    raise exception 'invalid_worker_claim_arguments' using errcode = '22023';
+  end if;
+
+  select t.* into v_task
+  from public.workflow_tasks t
+  join public.workflow_runs r on r.id = t.run_id
+  where t.status in ('pending', 'retrying')
+    and t.available_at <= pg_catalog.clock_timestamp()
+    and t.attempt_count < t.max_attempts
+    and r.status in ('queued', 'running')
+    and t.task_type = any(p_supported_types)
+    and not exists (
+      select 1 from public.workflow_tasks previous
+      where previous.run_id = t.run_id
+        and previous.position < t.position
+        and previous.status <> 'completed'
+    )
+  order by t.available_at, t.created_at, t.position
+  limit 1
+  for update of t skip locked;
+
+  if not found then return; end if;
+
+  v_token := pg_catalog.gen_random_uuid();
+  update public.workflow_tasks t
+  set status = 'running',
+      attempt_count = t.attempt_count + 1,
+      worker_id = p_worker_id,
+      lease_token = v_token,
+      locked_until = pg_catalog.clock_timestamp() + make_interval(secs => p_lease_seconds),
+      last_heartbeat_at = pg_catalog.clock_timestamp(),
+      last_error = null
+  where t.id = v_task.id
+  returning t.* into v_task;
+
+  update public.workflow_runs r
+  set status = 'running'
+  where r.id = v_task.run_id and r.status = 'queued';
+
+  insert into public.workflow_events(run_id, owner_id, event_type, payload)
+  values (v_task.run_id, v_task.owner_id, 'task.claimed',
+    pg_catalog.jsonb_build_object('task_id', v_task.id, 'worker_id', p_worker_id,
+      'attempt', v_task.attempt_count));
+
+  return query select v_task.id, v_task.run_id, v_task.task_type, v_task.position,
+    v_task.attempt_count, v_task.max_attempts, v_task.lease_token, v_task.payload;
+end;
+$$;
+
+create or replace function public.fvdc_worker_heartbeat(
+  p_task_id uuid, p_worker_id text, p_lease_token uuid, p_lease_seconds integer
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare v_updated integer;
+begin
+  if session_user <> 'postgres'
+    and not pg_catalog.pg_has_role(session_user, 'fvdc_worker', 'member') then
+    raise exception 'worker_role_required' using errcode = '42501';
+  end if;
+  if p_lease_seconds not between 15 and 3600 then
+    raise exception 'invalid_lease_duration' using errcode = '22023';
+  end if;
+
+  update public.workflow_tasks
+  set locked_until = pg_catalog.clock_timestamp() + make_interval(secs => p_lease_seconds),
+      last_heartbeat_at = pg_catalog.clock_timestamp()
+  where id = p_task_id and status = 'running'
+    and worker_id = p_worker_id and lease_token = p_lease_token
+    and locked_until > pg_catalog.clock_timestamp();
+  get diagnostics v_updated = row_count;
+  return v_updated = 1;
+end;
+$$;
+
+create or replace function public.fvdc_worker_complete(
+  p_task_id uuid, p_worker_id text, p_lease_token uuid, p_result jsonb default '{}'::jsonb
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_task public.workflow_tasks%rowtype;
+  v_next_exists boolean;
+  v_run_status text;
+begin
+  if session_user <> 'postgres'
+    and not pg_catalog.pg_has_role(session_user, 'fvdc_worker', 'member') then
+    raise exception 'worker_role_required' using errcode = '42501';
+  end if;
+
+  update public.workflow_tasks t
+  set status = 'completed', result = coalesce(p_result, '{}'::jsonb),
+      completed_at = pg_catalog.clock_timestamp(), locked_until = null,
+      worker_id = null, lease_token = null, last_heartbeat_at = null
+  where t.id = p_task_id and t.status = 'running'
+    and t.worker_id = p_worker_id and t.lease_token = p_lease_token
+    and t.locked_until > pg_catalog.clock_timestamp()
+  returning t.* into v_task;
+
+  if not found then return false; end if;
+
+  if v_task.task_type in ('script', 'assembly') then
+    v_run_status := 'waiting_approval';
+  else
+    select exists (
+      select 1 from public.workflow_tasks t
+      where t.run_id = v_task.run_id and t.position > v_task.position
+        and t.status not in ('completed', 'cancelled')
+    ) into v_next_exists;
+    v_run_status := case when v_next_exists then 'running' else 'completed' end;
+  end if;
+
+  update public.workflow_runs set status = v_run_status where id = v_task.run_id;
+  insert into public.workflow_events(run_id, owner_id, event_type, payload)
+  values (v_task.run_id, v_task.owner_id, 'task.completed',
+    pg_catalog.jsonb_build_object('task_id', v_task.id, 'worker_id', p_worker_id,
+      'next_state', v_run_status));
+  return true;
+end;
+$$;
+
+create or replace function public.fvdc_worker_fail(
+  p_task_id uuid, p_worker_id text, p_lease_token uuid,
+  p_error text, p_retry_delay_seconds integer
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_task public.workflow_tasks%rowtype;
+  v_next_status text;
+begin
+  if session_user <> 'postgres'
+    and not pg_catalog.pg_has_role(session_user, 'fvdc_worker', 'member') then
+    raise exception 'worker_role_required' using errcode = '42501';
+  end if;
+  if p_retry_delay_seconds not between 1 and 900 then
+    raise exception 'invalid_retry_delay' using errcode = '22023';
+  end if;
+
+  select t.* into v_task from public.workflow_tasks t
+  where t.id = p_task_id and t.status = 'running'
+    and t.worker_id = p_worker_id and t.lease_token = p_lease_token
+    and t.locked_until > pg_catalog.clock_timestamp()
+  for update;
+  if not found then return false; end if;
+
+  v_next_status := case when v_task.attempt_count < v_task.max_attempts
+    then 'retrying' else 'failed' end;
+  update public.workflow_tasks
+  set status = v_next_status,
+      available_at = case when v_next_status = 'retrying'
+        then pg_catalog.clock_timestamp() + make_interval(secs => p_retry_delay_seconds)
+        else available_at end,
+      last_error = left(coalesce(p_error, 'Task failed.'), 500),
+      locked_until = null, worker_id = null, lease_token = null,
+      last_heartbeat_at = null
+  where id = p_task_id;
+
+  update public.workflow_runs
+  set status = case when v_next_status = 'failed' then 'failed' else 'queued' end
+  where id = v_task.run_id;
+
+  insert into public.workflow_events(run_id, owner_id, event_type, payload)
+  values (v_task.run_id, v_task.owner_id, 'task.failed',
+    pg_catalog.jsonb_build_object('task_id', v_task.id, 'worker_id', p_worker_id,
+      'task_status', v_next_status, 'error', left(coalesce(p_error, 'Task failed.'), 500)));
+  return true;
+end;
+$$;
+
+create or replace function public.fvdc_worker_recover_expired(p_limit integer default 50)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_task record;
+  v_task_status text;
+  v_count integer := 0;
+begin
+  if session_user <> 'postgres'
+    and not pg_catalog.pg_has_role(session_user, 'fvdc_worker', 'member') then
+    raise exception 'worker_role_required' using errcode = '42501';
+  end if;
+  if p_limit not between 1 and 500 then
+    raise exception 'invalid_recovery_limit' using errcode = '22023';
+  end if;
+
+  for v_task in
+    select t.id, t.run_id, t.owner_id, t.attempt_count, t.max_attempts
+    from public.workflow_tasks t
+    where t.status = 'running' and t.locked_until <= pg_catalog.clock_timestamp()
+    order by t.locked_until
+    limit p_limit
+    for update of t skip locked
+  loop
+    v_task_status := case when v_task.attempt_count < v_task.max_attempts
+      then 'retrying' else 'failed' end;
+
+    update public.workflow_tasks
+    set status = v_task_status,
+        available_at = case when v_task_status = 'retrying'
+          then pg_catalog.clock_timestamp() else available_at end,
+        last_error = 'Worker lease expired; task recovered.',
+        locked_until = null, worker_id = null, lease_token = null,
+        last_heartbeat_at = null
+    where id = v_task.id;
+
+    update public.workflow_runs r
+    set status = case when exists (
+      select 1 from public.workflow_tasks t
+      where t.run_id = r.id and t.status = 'failed'
+    ) then 'failed' else 'queued' end
+    where r.id = v_task.run_id;
+
+    insert into public.workflow_events(run_id, owner_id, event_type, payload)
+    values (v_task.run_id, v_task.owner_id, 'task.lease_expired',
+      pg_catalog.jsonb_build_object('task_id', v_task.id, 'task_status', v_task_status));
+    v_count := v_count + 1;
+  end loop;
+
+  return v_count;
+end;
+$$;
+
+-- Only the dedicated worker role can execute lifecycle functions.
+revoke all on function public.fvdc_worker_claim(text, text[], integer) from public, anon, authenticated;
+revoke all on function public.fvdc_worker_heartbeat(uuid, text, uuid, integer) from public, anon, authenticated;
+revoke all on function public.fvdc_worker_complete(uuid, text, uuid, jsonb) from public, anon, authenticated;
+revoke all on function public.fvdc_worker_fail(uuid, text, uuid, text, integer) from public, anon, authenticated;
+revoke all on function public.fvdc_worker_recover_expired(integer) from public, anon, authenticated;
+
+grant usage on schema public to fvdc_worker;
+grant execute on function public.fvdc_worker_claim(text, text[], integer) to fvdc_worker;
+grant execute on function public.fvdc_worker_heartbeat(uuid, text, uuid, integer) to fvdc_worker;
+grant execute on function public.fvdc_worker_complete(uuid, text, uuid, jsonb) to fvdc_worker;
+grant execute on function public.fvdc_worker_fail(uuid, text, uuid, text, integer) to fvdc_worker;
+grant execute on function public.fvdc_worker_recover_expired(integer) to fvdc_worker;
+
+-- An approval is a gate transition only; it never performs external publishing.
+create or replace function public.fvdc_sync_run_after_approval()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.decision = 'approved' and new.approval_type = 'script' then
+    update public.workflow_runs set status = 'queued' where id = new.run_id;
+  elsif new.decision = 'approved' and new.approval_type = 'final_video' then
+    update public.workflow_runs set status = 'completed' where id = new.run_id;
+  elsif new.decision = 'rejected' and new.approval_type in ('script', 'final_video') then
+    update public.workflow_runs set status = 'waiting_approval' where id = new.run_id;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists workflow_approval_sync_run on public.workflow_approvals;
+create trigger workflow_approval_sync_run
+after insert on public.workflow_approvals
+for each row execute function public.fvdc_sync_run_after_approval();

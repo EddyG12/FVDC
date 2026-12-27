@@ -12,7 +12,7 @@ The initial product targets web and Android. Its operating model is hybrid: auto
 - **Android client:** mobile access to projects, notifications, reviews, and approval actions.
 - **API:** authentication-aware application boundary, validation, project management, workflow orchestration, and audit events.
 - **Orchestrator:** creates workflow runs and durable ordered tasks, applies idempotency rules, and records approvals and events.
-- **Worker (future stage):** claims and executes long-running tasks such as media generation, rendering, and external API calls.
+- **Worker:** a separate Node.js process that claims ordered tasks from PostgreSQL using atomic leases, heartbeat, bounded retries, and recovery. Production handlers and hosting remain deferred.
 - **Database:** persistent records for users, projects, workflow runs, tasks, approvals, assets, and audit history.
 - **Object storage (future stage):** generated audio, images, video, subtitles, and exports.
 - **Specialized agents (future stage):** scriptwriting, voice, visual generation, editing assistance, publication preparation, and analytics.
@@ -63,7 +63,8 @@ The migration is source code only until it is separately reviewed and applied to
 - Idempotency is scoped to the authenticated owner and serialized for concurrent requests.
 - Run transitions are constrained by an explicit domain state machine.
 - Retry delay calculation is bounded; actual retry execution belongs to the future worker.
-- Task claims, leases, recovery, and automatic state advancement are not yet implemented.
+- The Level 10 Worker foundation implements atomic claims, leases, heartbeats, bounded retries, stale-lease recovery, ordered tasks, and approval-gated run transitions in migration source. The migration has not been applied to live Supabase.
+- The Worker currently has no production task handlers and remains idle; AI/media adapters and hosting are deferred.
 - RLS and explicit owner checks protect the workflow RPC boundary.
 - Approval RPCs require the run to be waiting for approval and bind the decision to a content version. Final-video approval requires an approved script; publication approval requires an approved final video and an explicit destination.
 
