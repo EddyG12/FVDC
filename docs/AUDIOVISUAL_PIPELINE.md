@@ -34,14 +34,14 @@ Image generation is a paid external operation. Source code presence is not activ
 
 ## Remaining audiovisual work
 
-- The visuals stage still prepares scene descriptions and prompts; it does not generate image files.
+- Scene image generation is implemented in source and Android can display the private PNGs; live use remains disabled until separately authorized and configured.
 - Animation/motion generation, subtitles, music, video assembly/rendering, preview, and final video download remain pending.
-- The Android client does not yet expose an audio player/download control; the authenticated API endpoint is available for the next client integration increment.
+- The Android client exposes narration playback/download and authenticated scene-image previews.
 - The `assembly` task remains unhandled and is not claimed as complete.
 
 ## Approval and operational boundaries
 
 - Voice synthesis obtains the latest approved script through `fvdc_worker_get_approved_script` before generating audio.
 - A revision or rejection cannot reuse an older approval: the database RPC checks the latest approval decision and latest immutable script version on every read.
-- No production migrations, deployments, Worker activation, provider credentials, paid AI/media API calls, or publishing actions are enabled by this source change.
+- No production migrations, deployments, Worker activation, provider credentials, or publishing actions are enabled by this source change. Image-provider calls remain disabled unless the separate opt-in flag and server-side credentials are configured.
 - The migration must be applied only in disposable CI until separate explicit production migration authorization is obtained.
