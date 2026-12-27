@@ -263,8 +263,9 @@ async function route(
     const runId = decodeURIComponent(voiceMatch[1]);
     if (!UUID_PATTERN.test(runId)) return error("Invalid workflow run id.", 400);
     try {
-      const response = await supabaseFetch(config, accessToken,
-        \`workflow_voice_outputs?select=id,run_id,source_script_version,content_type,file_name,duration_seconds,audio_bytes&run_id=eq.\${runId}&order=created_at.desc&limit=1\`, fetcher);
+      const storagePath = "workflow_voice_outputs?select=id,run_id,source_script_version,content_type,file_name,duration_seconds,audio_bytes&run_id=eq."
+        + encodeURIComponent(runId) + "&order=created_at.desc&limit=1";
+      const response = await supabaseFetch(config, accessToken, storagePath, fetcher);
       if (!response.ok) return error("Could not load the generated narration audio.", 502);
       const rows = await response.json() as Array<Record<string, unknown>>;
       const output = rows[0];
