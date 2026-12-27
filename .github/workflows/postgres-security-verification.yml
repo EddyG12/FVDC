@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - "test/**"
+      - "fix/nivel-9-approval-state"
   pull_request:
     branches:
       - main
