@@ -3,6 +3,7 @@ type Fetcher = typeof fetch;
 
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_VISUAL_BYTES = 5 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const WORKFLOW_STAGES = new Set(["script", "voice", "visuals", "assembly"]);
 const APPROVAL_TYPES = new Set(["script", "final_video", "publication"]);
@@ -401,6 +402,64 @@ async function route(
     } catch {
       return error("Could not load the private scene image.", 502);
     }
+  }
+
+
+  const videoMatch = /^\/workflow-runs\/([^/]+)\/video$/.exec(path);
+  if (videoMatch && request.method === "GET") {
+    const runId = decodeURIComponent(videoMatch[1]);
+    if (!UUID_PATTERN.test(runId)) return error("Invalid workflow run id.", 400);
+    try {
+      const approvedVersion = await latestApprovedScriptVersion(config, accessToken, runId, fetcher);
+      if (!approvedVersion) return json({ data: null });
+      const response = await supabaseFetch(config, accessToken,
+        "workflow_video_outputs?select=id,run_id,source_script_version,content_version,content_type,file_name,file_size_bytes,duration_seconds,created_at&run_id=eq."
+        + encodeURIComponent(runId) + "&source_script_version=eq." + encodeURIComponent(approvedVersion) + "&order=created_at.desc&limit=1", fetcher);
+      if (!response.ok) return error("Could not load the final video.", 502);
+      const rows = await response.json() as Array<Record<string, unknown>>;
+      const output = rows[0];
+      if (!output) return json({ data: null });
+      if (output.content_type !== "video/mp4" || typeof output.content_version !== "string"
+        || !/^[0-9a-f]{64}$/i.test(output.content_version)
+        || typeof output.file_size_bytes !== "number" || output.file_size_bytes < 1024
+        || output.file_size_bytes > MAX_VIDEO_BYTES
+        || typeof output.duration_seconds !== "number" || output.duration_seconds <= 0 || output.duration_seconds > 900)
+        return error("Stored final video metadata is invalid.", 502);
+      return json({ data: output });
+    } catch { return error("Could not load the final video.", 502); }
+  }
+
+  const videoFileMatch = /^\/workflow-runs\/([^/]+)\/video\/file$/.exec(path);
+  if (videoFileMatch && request.method === "GET") {
+    const runId = decodeURIComponent(videoFileMatch[1]);
+    if (!UUID_PATTERN.test(runId)) return error("Invalid workflow run id.", 400);
+    try {
+      const approvedVersion = await latestApprovedScriptVersion(config, accessToken, runId, fetcher);
+      if (!approvedVersion) return error("Final video not found.", 404);
+      const metadataResponse = await supabaseFetch(config, accessToken,
+        "workflow_video_outputs?select=storage_path,source_script_version,content_type,file_size_bytes&run_id=eq."
+        + encodeURIComponent(runId) + "&source_script_version=eq." + encodeURIComponent(approvedVersion) + "&order=created_at.desc&limit=1", fetcher);
+      if (!metadataResponse.ok) return error("Could not load final video metadata.", 502);
+      const rows = await metadataResponse.json() as Array<Record<string, unknown>>;
+      const output = rows[0];
+      if (!output || output.source_script_version !== approvedVersion) return error("Final video not found.", 404);
+      const storagePath = output.storage_path;
+      if (typeof storagePath !== "string" || !new RegExp("^" + runId + "/[0-9a-f-]{36}/final\\.mp4$", "i").test(storagePath)
+        || output.content_type !== "video/mp4" || typeof output.file_size_bytes !== "number"
+        || output.file_size_bytes < 1024 || output.file_size_bytes > MAX_VIDEO_BYTES)
+        return error("Stored final video metadata is invalid.", 502);
+      const encodedPath = storagePath.split("/").map(encodeURIComponent).join("/");
+      const response = await fetcher(config.supabaseUrl + "/storage/v1/object/authenticated/fvdc-videos/" + encodedPath, {
+        headers: { apikey: config.publishableKey, authorization: "Bearer " + accessToken, accept: "video/mp4" },
+        cache: "no-store", redirect: "error", signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      if (!response.ok) return error("Could not retrieve the private final video.", response.status === 404 ? 404 : 502);
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (bytes.length < 1024 || bytes.length > MAX_VIDEO_BYTES || new TextDecoder().decode(bytes.slice(4, 8)) !== "ftyp")
+        return error("Stored final video is invalid.", 502);
+      return new Response(bytes, { status: 200, headers: { ...CORS_HEADERS, "content-type": "video/mp4",
+        "content-length": String(bytes.length), "cache-control": "private, no-store", "x-content-type-options": "nosniff" } });
+    } catch { return error("Could not load the private final video.", 502); }
   }
 
   const scriptMatch = /^\/workflow-runs\/([^/]+)\/script$/.exec(path);
