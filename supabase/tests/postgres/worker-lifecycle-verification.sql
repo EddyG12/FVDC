@@ -148,11 +148,20 @@ begin
   select status into v_status from public.workflow_runs where id = v_run_id;
   if v_status <> 'waiting_approval' then raise exception 'assembly must pause for final-video approval'; end if;
 
-  perform public.fvdc_submit_workflow_approval(v_run_id, 'final_video', 'video-v1', 'approved', null);
+  insert into public.workflow_video_outputs(
+    task_id, run_id, owner_id, source_script_version, content_version,
+    content_type, file_name, storage_path, file_size_bytes, duration_seconds
+  ) values (
+    v_task.task_id, v_run_id, '33333333-3333-4333-8333-333333333333',
+    'script-v1', pg_catalog.repeat('a', 64), 'video/mp4', 'fvdc-video-final.mp4',
+    v_run_id::text || '/' || v_task.task_id::text || '/final.mp4', 2048, 1
+  );
+
+  perform public.fvdc_submit_workflow_approval(v_run_id, 'final_video', pg_catalog.repeat('a', 64), 'approved', null);
   select status into v_status from public.workflow_runs where id = v_run_id;
   if v_status <> 'completed' then raise exception 'final-video approval did not complete the production run'; end if;
 
-  perform public.fvdc_submit_workflow_approval(v_run_id, 'publication', 'video-v1', 'approved', 'manual-destination');
+  perform public.fvdc_submit_workflow_approval(v_run_id, 'publication', pg_catalog.repeat('a', 64), 'approved', 'manual-destination');
   -- Publication approval records consent only; no external publishing is performed.
 
   -- A second run verifies recovery after a worker dies with an active lease.
