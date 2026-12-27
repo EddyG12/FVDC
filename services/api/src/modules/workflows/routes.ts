@@ -54,7 +54,7 @@ export async function registerWorkflowRoutes(
           stages: {
             type: "array",
             minItems: 2,
-            maxItems: 8,
+            maxItems: 4,
             uniqueItems: true,
             items: { type: "string", enum: ["script", "voice", "visuals", "assembly"] },
           },
