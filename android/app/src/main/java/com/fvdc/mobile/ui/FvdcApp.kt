@@ -279,6 +279,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                 voiceOutput = selectedVoice,
                 visualOutputs = selectedVisuals,
                 finalVideo = selectedVideo,
+                finalVideo = selectedVideo,
                 approvalType = approvalType,
                 contentVersion = contentVersion,
                 destination = destination,
@@ -341,6 +342,10 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                 onDownloadVoice = { output ->
                     pendingVoiceDownload = output
                     voiceDownloadLauncher.launch(safeVoiceFileName(output.fileName))
+                },
+                onDownloadVideo = { output ->
+                    pendingVideoDownload = output
+                    videoDownloadLauncher.launch("fvdc-video-final.mp4")
                 },
                 onDownloadVideo = { output ->
                     pendingVideoDownload = output
@@ -540,6 +545,7 @@ private fun WorkflowScreen(
     voiceOutput: VoiceOutput?,
     visualOutputs: List<VisualOutput>,
     finalVideo: VideoOutput?,
+    finalVideo: VideoOutput?,
     approvalType: String,
     contentVersion: String,
     destination: String,
@@ -550,6 +556,7 @@ private fun WorkflowScreen(
     onContentVersionChange: (String) -> Unit,
     onDestinationChange: (String) -> Unit,
     onDownloadVoice: (VoiceOutput) -> Unit,
+    onDownloadVideo: (VideoOutput) -> Unit,
     onDownloadVideo: (VideoOutput) -> Unit,
     onCreateWorkflow: () -> Unit,
     onRequestScriptRevision: () -> Unit,
@@ -614,6 +621,7 @@ private fun WorkflowScreen(
                 Text("Imágenes de las escenas", style = MaterialTheme.typography.titleMedium)
                 visualOutputs.forEach { output -> VisualOutputCard(output) }
             }
+            if (finalVideo != null) FinalVideoCard(finalVideo) { onDownloadVideo(finalVideo) }
             if (finalVideo != null) FinalVideoCard(finalVideo) { onDownloadVideo(finalVideo) }
             if (selectedRun.status == "failed" && scriptOutput != null) {
                 Text(
