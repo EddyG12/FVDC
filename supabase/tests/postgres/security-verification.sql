@@ -43,10 +43,10 @@ begin
       'public.fvdc_worker_claim(text,text[],integer)', 'EXECUTE') then
     raise exception 'only the dedicated worker role may execute worker claim';
   end if;
-  if has_function_privilege('fvdc_worker', 'public.workflow_tasks', 'SELECT')
-    or has_function_privilege('fvdc_worker', 'public.workflow_tasks', 'INSERT')
-    or has_function_privilege('fvdc_worker', 'public.workflow_tasks', 'UPDATE')
-    or has_function_privilege('fvdc_worker', 'public.workflow_tasks', 'DELETE') then
+  if has_table_privilege('fvdc_worker', 'public.workflow_tasks', 'SELECT')
+    or has_table_privilege('fvdc_worker', 'public.workflow_tasks', 'INSERT')
+    or has_table_privilege('fvdc_worker', 'public.workflow_tasks', 'UPDATE')
+    or has_table_privilege('fvdc_worker', 'public.workflow_tasks', 'DELETE') then
     raise exception 'worker role must use lifecycle functions, not direct task table access';
   end if;
   if not has_function_privilege('fvdc_worker',
