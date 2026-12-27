@@ -59,6 +59,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
     var projectName by remember { mutableStateOf("") }
     var projectDescription by remember { mutableStateOf("") }
     var workflowProjectId by remember { mutableStateOf("") }
+    var workflowBrief by remember { mutableStateOf("") }
     var selectedRun by remember { mutableStateOf<WorkflowRun?>(null) }
     var approvalType by remember { mutableStateOf("script") }
     var contentVersion by remember { mutableStateOf("") }
@@ -199,11 +200,13 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                 projects = projects,
                 workflows = workflows,
                 projectId = workflowProjectId,
+                brief = workflowBrief,
                 selectedRun = selectedRun,
                 approvalType = approvalType,
                 contentVersion = contentVersion,
                 destination = destination,
                 onProjectIdChange = { workflowProjectId = it },
+                onBriefChange = { workflowBrief = it },
                 onSelectedRun = { selectedRun = it },
                 onApprovalTypeChange = { approvalType = it },
                 onContentVersionChange = { contentVersion = it },
@@ -213,9 +216,10 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                         loading = true
                         message = ""
                         try {
-                            api.createWorkflow(workflowProjectId.trim(), UUID.randomUUID().toString(), listOf("script", "assembly"))
+                            api.createWorkflow(workflowProjectId.trim(), UUID.randomUUID().toString(), listOf("script", "assembly"), workflowBrief.trim())
                             workflows = api.workflows()
-                            message = "Ejecución creada. La aprobación del guion seguirá siendo obligatoria."
+                            workflowBrief = ""
+                            message = "Ejecución creada. El guion deberá generarse y aprobarse manualmente antes de continuar."
                         } catch (error: Exception) {
                             message = error.message ?: "No se pudo crear la ejecución."
                         } finally {
@@ -371,11 +375,13 @@ private fun WorkflowScreen(
     projects: List<Project>,
     workflows: List<WorkflowRun>,
     projectId: String,
+    brief: String,
     selectedRun: WorkflowRun?,
     approvalType: String,
     contentVersion: String,
     destination: String,
     onProjectIdChange: (String) -> Unit,
+    onBriefChange: (String) -> Unit,
     onSelectedRun: (WorkflowRun) -> Unit,
     onApprovalTypeChange: (String) -> Unit,
     onContentVersionChange: (String) -> Unit,
@@ -393,11 +399,20 @@ private fun WorkflowScreen(
             label = { Text("ID del proyecto") },
             singleLine = true,
         )
+        OutlinedTextField(
+            value = brief,
+            onValueChange = onBriefChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Idea e instrucciones para el guion") },
+            minLines = 4,
+            maxLines = 8,
+        )
+        Text("Describe el público, el tema, el objetivo y el tono. Entre 10 y 5000 caracteres.", style = MaterialTheme.typography.bodySmall)
         if (projects.isNotEmpty()) {
             Text("Proyectos disponibles: ${projects.joinToString { it.name + " (" + it.id + ")" }}", style = MaterialTheme.typography.bodySmall)
         }
-        Button(onClick = onCreateWorkflow, enabled = projectId.isNotBlank()) {
-            Text("Crear ejecución básica")
+        Button(onClick = onCreateWorkflow, enabled = projectId.isNotBlank() && brief.trim().length in 10..5000) {
+            Text("Crear producción")
         }
         HorizontalDivider()
         Text("Ejecuciones", style = MaterialTheme.typography.titleMedium)
@@ -420,6 +435,15 @@ private fun WorkflowScreen(
             HorizontalDivider()
             Text("Registrar decisión humana", style = MaterialTheme.typography.titleMedium)
             Text("Ejecución: ${selectedRun.id}", style = MaterialTheme.typography.bodySmall)
+            val approvalGateOpen = when (approvalType) {
+                "script", "final_video" -> selectedRun.status == "waiting_approval"
+                "publication" -> selectedRun.status == "completed"
+                else -> false
+            }
+            Text("Estado actual: ${selectedRun.status}", style = MaterialTheme.typography.bodySmall)
+            if (!approvalGateOpen) {
+                Text("La aprobación no está disponible en este estado. El sistema habilitará la decisión cuando el contenido llegue a su etapa de revisión.", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+            }
             OutlinedTextField(
                 value = approvalType,
                 onValueChange = onApprovalTypeChange,
@@ -446,14 +470,12 @@ private fun WorkflowScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { onSubmitApproval("approved") },
-                    enabled = contentVersion.isNotBlank() &&
-                        approvalType in listOf("script", "final_video", "publication") &&
+                    enabled = approvalGateOpen && contentVersion.isNotBlank() &&
                         (approvalType != "publication" || destination.isNotBlank()),
                 ) { Text("Aprobar") }
                 OutlinedButton(
                     onClick = { onSubmitApproval("rejected") },
-                    enabled = contentVersion.isNotBlank() &&
-                        approvalType in listOf("script", "final_video", "publication") &&
+                    enabled = approvalGateOpen && contentVersion.isNotBlank() &&
                         (approvalType != "publication" || destination.isNotBlank()),
                 ) { Text("Rechazar") }
             }

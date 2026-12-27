@@ -36,13 +36,19 @@ class FvdcApi(
         }
     }
 
-    suspend fun createWorkflow(projectId: String, idempotencyKey: String, stages: List<String>) = withContext(Dispatchers.IO) {
+    suspend fun createWorkflow(
+        projectId: String,
+        idempotencyKey: String,
+        stages: List<String>,
+        brief: String,
+    ) = withContext(Dispatchers.IO) {
         postData(
             "/workflows",
             JSONObject()
                 .put("project_id", projectId)
                 .put("idempotency_key", idempotencyKey)
-                .put("stages", JSONArray(stages)),
+                .put("stages", JSONArray(stages))
+                .put("brief", brief.trim()),
         )
     }
 
