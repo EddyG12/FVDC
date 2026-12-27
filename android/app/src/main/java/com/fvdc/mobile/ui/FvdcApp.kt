@@ -1,16 +1,10 @@
 package com.fvdc.mobile.ui
 
+import android.graphics.BitmapFactory
 import android.media.MediaPlayer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.platform.LocalContext
-import java.io.File
-import java.io.IOException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import com.fvdc.mobile.data.VoiceOutput
-
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,6 +25,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,6 +33,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.fvdc.mobile.data.ApprovalRequest
@@ -47,9 +45,15 @@ import com.fvdc.mobile.data.FvdcApi
 import com.fvdc.mobile.data.Project
 import com.fvdc.mobile.data.ScriptOutput
 import com.fvdc.mobile.data.SecureTokenStore
+import com.fvdc.mobile.data.VisualOutput
+import com.fvdc.mobile.data.VoiceOutput
 import com.fvdc.mobile.data.WorkflowRun
-import kotlinx.coroutines.launch
+import java.io.File
+import java.io.IOException
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private enum class HomeTab { PROJECTS, WORKFLOWS }
 
@@ -75,6 +79,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
     var selectedRun by remember { mutableStateOf<WorkflowRun?>(null) }
     var selectedScript by remember { mutableStateOf<ScriptOutput?>(null) }
     var selectedVoice by remember { mutableStateOf<VoiceOutput?>(null) }
+    var selectedVisuals by remember { mutableStateOf<List<VisualOutput>>(emptyList()) }
     var pendingVoiceDownload by remember { mutableStateOf<VoiceOutput?>(null) }
     var approvalType by remember { mutableStateOf("script") }
     var contentVersion by remember { mutableStateOf("") }
@@ -121,11 +126,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
 
     LaunchedEffect(signedIn) {
         if (signedIn) {
-            if (auth.currentTokens() != null) {
-                loadData()
-            } else {
-                signedIn = false
-            }
+            if (auth.currentTokens() != null) loadData() else signedIn = false
         }
     }
 
@@ -196,6 +197,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                     selectedRun = null
                     selectedScript = null
                     selectedVoice = null
+                    selectedVisuals = emptyList()
                     message = "Sesión cerrada."
                 }
             }) { Text("Salir") }
@@ -247,6 +249,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                 selectedRun = selectedRun,
                 scriptOutput = selectedScript,
                 voiceOutput = selectedVoice,
+                visualOutputs = selectedVisuals,
                 approvalType = approvalType,
                 contentVersion = contentVersion,
                 destination = destination,
@@ -256,6 +259,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                     selectedRun = run
                     selectedScript = null
                     selectedVoice = null
+                    selectedVisuals = emptyList()
                     contentVersion = ""
                     approvalType = "script"
                     scope.launch {
@@ -271,8 +275,15 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                                 if (selectedRun?.id == run.id) selectedVoice = voice
                             } catch (voiceError: Exception) {
                                 if (selectedRun?.id == run.id) {
-                                    message = voiceError.message
-                                        ?: "No se pudo consultar la narración generada."
+                                    message = voiceError.message ?: "No se pudo consultar la narración generada."
+                                }
+                            }
+                            try {
+                                val visuals = api.visualOutputs(run.id)
+                                if (selectedRun?.id == run.id) selectedVisuals = visuals
+                            } catch (visualError: Exception) {
+                                if (selectedRun?.id == run.id) {
+                                    message = visualError.message ?: "No se pudieron cargar las imágenes de escena."
                                 }
                             }
                         } catch (error: Exception) {
@@ -317,6 +328,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                                 selectedRun = workflows.firstOrNull { it.id == run.id }
                                 selectedScript = null
                                 selectedVoice = null
+                                selectedVisuals = emptyList()
                                 contentVersion = ""
                                 message = "Nueva versión solicitada. Deberá generarse y aprobarse manualmente."
                             } catch (error: Exception) {
@@ -480,6 +492,7 @@ private fun WorkflowScreen(
     selectedRun: WorkflowRun?,
     scriptOutput: ScriptOutput?,
     voiceOutput: VoiceOutput?,
+    visualOutputs: List<VisualOutput>,
     approvalType: String,
     contentVersion: String,
     destination: String,
@@ -496,7 +509,7 @@ private fun WorkflowScreen(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Producción", style = MaterialTheme.typography.titleLarge)
-        Text("Crear una ejecución con aprobación obligatoria del guion y del video final. Después del guion aprobado se habilitan la planificación de narración y escenas visuales.")
+        Text("Crear una ejecución con aprobación obligatoria del guion y del video final. Después del guion aprobado se generan la narración y las imágenes de cada escena.")
         OutlinedTextField(
             value = projectId,
             onValueChange = onProjectIdChange,
@@ -547,10 +560,11 @@ private fun WorkflowScreen(
                 Text("El guion todavía no está disponible. Se mostrará aquí cuando el worker termine la generación.", style = MaterialTheme.typography.bodySmall)
             }
             if (voiceOutput != null) {
-                VoiceOutputCard(
-                    output = voiceOutput,
-                    onDownload = { onDownloadVoice(voiceOutput) },
-                )
+                VoiceOutputCard(output = voiceOutput, onDownload = { onDownloadVoice(voiceOutput) })
+            }
+            if (visualOutputs.isNotEmpty()) {
+                Text("Imágenes de las escenas", style = MaterialTheme.typography.titleMedium)
+                visualOutputs.forEach { output -> VisualOutputCard(output) }
             }
             if (selectedRun.status == "failed" && scriptOutput != null) {
                 Text(
@@ -609,6 +623,31 @@ private fun WorkflowScreen(
     }
 }
 
+@Composable
+private fun VisualOutputCard(output: VisualOutput) {
+    val bitmap = remember(output.id) {
+        BitmapFactory.decodeByteArray(output.imageBytes, 0, output.imageBytes.size)?.asImageBitmap()
+    }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Escena ${output.sceneNumber}: ${output.heading}", style = MaterialTheme.typography.titleMedium)
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = "Imagen generada para la escena ${output.sceneNumber}",
+                    modifier = Modifier.fillMaxWidth().height(220.dp),
+                    contentScale = ContentScale.Crop,
+                )
+            } else {
+                Text("No se pudo decodificar la imagen de esta escena.", color = MaterialTheme.colorScheme.error)
+            }
+            Text("Versión del guion: ${output.sourceScriptVersion}", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
 
 private data class VoicePlaybackSession(
     val file: File,
