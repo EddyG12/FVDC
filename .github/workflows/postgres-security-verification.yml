@@ -3,11 +3,10 @@ name: FVDC PostgreSQL Security Verification
 on:
   push:
     branches:
+      - main
+      - "feat/**"
+      - "fix/**"
       - "test/**"
-      - "fix/nivel-9-approval-state"
-      - "feat/nivel-10-persistent-worker"
-      - "feat/ai-usage-monitoring-policy"
-      - "feat/script-generation-openai-gemini"
   pull_request:
     branches:
       - main
