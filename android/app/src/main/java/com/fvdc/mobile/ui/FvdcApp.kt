@@ -167,19 +167,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
         }
 
         if (loading) CircularProgressIndicator()
-        TextButton(
-            onClick = onPasswordReset,
-            enabled = config.isConfigured && !loading && email.isNotBlank(),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("¿Olvidaste tu contraseña? Enviar recuperación")
-        }
-        if (message.isNotBlank()) {
-            Text(
-                message,
-                color = if (messageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-            )
-        }
+        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
 
         if (tab == HomeTab.PROJECTS) {
             ProjectScreen(
@@ -320,7 +308,19 @@ private fun LoginScreen(
             if (loading) CircularProgressIndicator()
             else Text("Iniciar sesión")
         }
-        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+        TextButton(
+            onClick = onPasswordReset,
+            enabled = config.isConfigured && !loading && email.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("¿Olvidaste tu contraseña? Enviar recuperación")
+        }
+        if (message.isNotBlank()) {
+            Text(
+                message,
+                color = if (messageIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+            )
+        }
     }
 }
 
