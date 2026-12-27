@@ -27,6 +27,11 @@ export function createVisualsImageHandler(
     if (scenes.length === 0 || scenes.length > MAX_SCENES) {
       throw new Error("visual_scene_count_out_of_range");
     }
+    const sceneNumbers = scenes.map((scene) => scene.sceneNumber);
+    if (sceneNumbers.some((number) => !Number.isSafeInteger(number) || number < 1 || number > MAX_SCENES)
+      || new Set(sceneNumbers).size !== sceneNumbers.length) {
+      throw new Error("visual_scene_numbers_invalid");
+    }
 
     const existing = await repository.getVisualOutputs(task.task_id);
     const byScene = new Map(existing.map((output) => [output.scene_number, output]));
