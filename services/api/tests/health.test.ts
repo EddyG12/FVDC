@@ -54,6 +54,23 @@ test("loadConfig rejects insecure Supabase URLs", () => {
   );
 });
 
+test("loadConfig rejects Supabase URLs with a path, query, or fragment", () => {
+  for (const url of [
+    "https://fvdc-test.supabase.co/rest/v1",
+    "https://fvdc-test.supabase.co/?apikey=unexpected",
+    "https://fvdc-test.supabase.co/#fragment",
+    "https://user:password@fvdc-test.supabase.co",
+  ]) {
+    assert.throws(
+      () => loadConfig({
+        SUPABASE_URL: url,
+        SUPABASE_ANON_KEY: "test-anon-key",
+      }),
+      /project origin/,
+    );
+  }
+});
+
 test("loadConfig removes a trailing slash from the Supabase URL", () => {
   assert.equal(
     loadConfig({
@@ -62,4 +79,21 @@ test("loadConfig removes a trailing slash from the Supabase URL", () => {
     }).supabaseUrl,
     "https://fvdc-test.supabase.co",
   );
+});
+
+test("loadConfig does not consume a service-role key", () => {
+  const config = loadConfig({
+    SUPABASE_URL: "https://fvdc-test.supabase.co",
+    SUPABASE_ANON_KEY: "test-anon-key",
+    SUPABASE_SERVICE_ROLE_KEY: "must-not-be-used",
+  });
+
+  assert.equal("serviceRoleKey" in config, false);
+  assert.deepEqual(Object.keys(config).sort(), [
+    "host",
+    "logLevel",
+    "port",
+    "supabaseAnonKey",
+    "supabaseUrl",
+  ]);
 });
