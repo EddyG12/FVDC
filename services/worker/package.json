@@ -1,0 +1,22 @@
+{
+  "name": "@fvdc/worker",
+  "version": "0.1.0",
+  "private": true,
+  "description": "FVDC persistent workflow task worker",
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "node dist/src/main.js",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "tsx --test tests/*.test.ts"
+  },
+  "dependencies": { "pg": "^8.13.3" },
+  "devDependencies": {
+    "@types/node": "^22.13.0",
+    "@types/pg": "^8.11.11",
+    "tsx": "^4.19.0",
+    "typescript": "^5.8.0"
+  }
+}
