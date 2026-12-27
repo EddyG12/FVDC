@@ -115,6 +115,28 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
         }
     }
 
+    val videoDownloadLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("video/mp4"),
+    ) { uri ->
+        val output = pendingVideoDownload
+        pendingVideoDownload = null
+        if (uri != null && output != null) {
+            scope.launch {
+                loading = true
+                try {
+                    withContext(Dispatchers.IO) {
+                        val stream = context.contentResolver.openOutputStream(uri)
+                            ?: throw IOException("No se pudo abrir el archivo de destino.")
+                        stream.use { it.write(output.videoBytes) }
+                    }
+                    message = "Video MP4 descargado correctamente."
+                } catch (error: Exception) {
+                    message = error.message ?: "No se pudo guardar el video."
+                } finally { loading = false }
+            }
+        }
+    }
+
     fun loadData() {
         scope.launch {
             loading = true
