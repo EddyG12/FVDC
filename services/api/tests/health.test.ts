@@ -36,3 +36,30 @@ test("loadConfig rejects invalid ports", () => {
     /PORT must be an integer/,
   );
 });
+
+test("loadConfig requires Supabase URL and anon key together", () => {
+  assert.throws(
+    () => loadConfig({ SUPABASE_URL: "https://fvdc-test.supabase.co" }),
+    /must be configured together/,
+  );
+});
+
+test("loadConfig rejects insecure Supabase URLs", () => {
+  assert.throws(
+    () => loadConfig({
+      SUPABASE_URL: "http://fvdc-test.supabase.co",
+      SUPABASE_ANON_KEY: "test-anon-key",
+    }),
+    /must use HTTPS/,
+  );
+});
+
+test("loadConfig removes a trailing slash from the Supabase URL", () => {
+  assert.equal(
+    loadConfig({
+      SUPABASE_URL: "https://fvdc-test.supabase.co/",
+      SUPABASE_ANON_KEY: "test-anon-key",
+    }).supabaseUrl,
+    "https://fvdc-test.supabase.co",
+  );
+});
