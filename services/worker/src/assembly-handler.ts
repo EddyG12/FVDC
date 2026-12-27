@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { WorkerRepository } from "./repository.js";
 import type { SupabaseVideoStorage } from "./video-storage.js";
 import { renderVideo } from "./video-renderer.js";
@@ -24,7 +25,8 @@ export function createAssemblyHandler(repository: WorkerRepository, storage: Sup
     await storage.upload(storagePath, rendered.bytes, signal);
     try {
       const saved = await repository.saveVideoOutput(task, script.content_version, storagePath,
-        rendered.fileName, rendered.bytes.length, rendered.durationSeconds);
+        rendered.fileName, rendered.bytes.length, rendered.durationSeconds,
+        createHash("sha256").update(rendered.bytes).digest("hex"));
       return { kind: "final_video", videoOutputId: saved.id, sourceScriptVersion: script.content_version,
         contentVersion: saved.content_version, durationSeconds: rendered.durationSeconds,
         fileSizeBytes: rendered.bytes.length, contentType: "video/mp4" };
