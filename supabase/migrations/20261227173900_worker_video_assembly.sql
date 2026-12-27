@@ -160,6 +160,47 @@ revoke all on function public.fvdc_worker_save_video_output(uuid, uuid, text, te
 grant execute on function public.fvdc_worker_save_video_output(uuid, uuid, text, text, text, integer, numeric, text)
   to fvdc_worker;
 
+-- Bind every final-video approval to a persisted MP4 hash and its approved source script.
+create or replace function public.fvdc_validate_final_video_approval()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $fvdc_approval$
+declare
+  v_script_version text;
+begin
+  if new.approval_type = 'final_video' then
+    select a.content_version into v_script_version
+    from public.workflow_approvals a
+    where a.run_id = new.run_id and a.owner_id = new.owner_id
+      and a.approval_type = 'script'
+    order by a.decided_at desc, a.id desc
+    limit 1;
+
+    if v_script_version is null then
+      raise exception 'script_approval_required' using errcode = '23514';
+    end if;
+
+    if not exists (
+      select 1 from public.workflow_video_outputs v
+      where v.run_id = new.run_id and v.owner_id = new.owner_id
+        and v.content_version = new.content_version
+        and v.source_script_version = v_script_version
+    ) then
+      raise exception 'final_video_output_version_not_found' using errcode = '23514';
+    end if;
+  end if;
+  return new;
+end;
+$fvdc_approval$;
+
+revoke all on function public.fvdc_validate_final_video_approval() from public, anon, authenticated;
+drop trigger if exists fvdc_validate_final_video_approval on public.workflow_approvals;
+create trigger fvdc_validate_final_video_approval
+before insert on public.workflow_approvals
+for each row execute function public.fvdc_validate_final_video_approval();
+
 do $fvdc_video_storage$
 begin
   if pg_catalog.to_regclass('storage.buckets') is not null
