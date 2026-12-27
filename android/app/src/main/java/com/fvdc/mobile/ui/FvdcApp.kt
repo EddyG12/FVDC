@@ -466,11 +466,8 @@ private fun WorkflowScreen(
             } else {
                 Text("El guion todavía no está disponible. Se mostrará aquí cuando el worker termine la generación.", style = MaterialTheme.typography.bodySmall)
             }
-            val approvalGateOpen = when (approvalType) {
-                "script", "final_video" -> selectedRun.status == "waiting_approval"
-                "publication" -> selectedRun.status == "completed"
-                else -> false
-            }
+            val approvalGateOpen = approvalType == "script" &&
+                selectedRun.status == "waiting_approval" && scriptOutput != null
             Text("Estado actual: ${selectedRun.status}", style = MaterialTheme.typography.bodySmall)
             if (!approvalGateOpen) {
                 Text("La aprobación no está disponible en este estado. El sistema habilitará la decisión cuando el contenido llegue a su etapa de revisión.", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
@@ -488,6 +485,7 @@ private fun WorkflowScreen(
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Versión exacta del contenido") },
                 singleLine = true,
+                readOnly = scriptOutput != null,
             )
             if (approvalType == "publication") {
                 OutlinedTextField(
@@ -501,14 +499,11 @@ private fun WorkflowScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { onSubmitApproval("approved") },
-                    enabled = approvalGateOpen && contentVersion.isNotBlank() &&
-                        (approvalType != "publication" || destination.isNotBlank()) &&
-                        (approvalType != "script" || scriptOutput != null),
+                    enabled = approvalGateOpen && contentVersion.isNotBlank(),
                 ) { Text("Aprobar") }
                 OutlinedButton(
                     onClick = { onSubmitApproval("rejected") },
-                    enabled = approvalGateOpen && contentVersion.isNotBlank() &&
-                        (approvalType != "publication" || destination.isNotBlank()),
+                    enabled = approvalGateOpen && contentVersion.isNotBlank(),
                 ) { Text("Rechazar") }
             }
             Text("Esta acción registra una decisión; no publica contenido.", style = MaterialTheme.typography.bodySmall)
