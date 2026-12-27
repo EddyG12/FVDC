@@ -258,19 +258,19 @@ async function route(
     }
   }
 
-  const voiceMatch = /^\\/workflow-runs\\/([^/]+)\\/voice$/.exec(path);
+  const voiceMatch = /^\/workflow-runs\/([^/]+)\/voice$/.exec(path);
   if (voiceMatch && request.method === "GET") {
     const runId = decodeURIComponent(voiceMatch[1]);
     if (!UUID_PATTERN.test(runId)) return error("Invalid workflow run id.", 400);
     try {
       const response = await supabaseFetch(config, accessToken,
-        `workflow_voice_outputs?select=id,run_id,source_script_version,content_type,file_name,duration_seconds,audio_bytes&run_id=eq.${runId}&order=created_at.desc&limit=1`, fetcher);
+        \`workflow_voice_outputs?select=id,run_id,source_script_version,content_type,file_name,duration_seconds,audio_bytes&run_id=eq.\${runId}&order=created_at.desc&limit=1\`, fetcher);
       if (!response.ok) return error("Could not load the generated narration audio.", 502);
       const rows = await response.json() as Array<Record<string, unknown>>;
       const output = rows[0];
       if (!output) return json({ data: null });
       const encoded = output.audio_bytes;
-      if (typeof encoded !== "string" || !encoded.startsWith("\\\\x")) {
+      if (typeof encoded !== "string" || !encoded.startsWith("\\x")) {
         return error("Stored narration audio is invalid.", 502);
       }
       const hex = encoded.slice(2);
