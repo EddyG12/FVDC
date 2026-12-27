@@ -2,6 +2,8 @@ export interface AppConfig {
   host: string;
   port: number;
   logLevel: string;
+  supabaseUrl?: string;
+  supabaseAnonKey?: string;
 }
 
 function readPort(value: string | undefined): number {
@@ -18,9 +20,22 @@ function readPort(value: string | undefined): number {
 export function loadConfig(
   env: NodeJS.ProcessEnv = process.env,
 ): AppConfig {
+  const supabaseUrl = env.SUPABASE_URL?.trim();
+  const supabaseAnonKey = env.SUPABASE_ANON_KEY?.trim();
+
+  if (Boolean(supabaseUrl) !== Boolean(supabaseAnonKey)) {
+    throw new Error("SUPABASE_URL and SUPABASE_ANON_KEY must be configured together.");
+  }
+
+  if (supabaseUrl && !URL.canParse(supabaseUrl)) {
+    throw new Error("SUPABASE_URL must be a valid URL.");
+  }
+
   return {
     host: env.HOST?.trim() || "127.0.0.1",
     port: readPort(env.PORT),
     logLevel: env.LOG_LEVEL?.trim() || "info",
+    ...(supabaseUrl ? { supabaseUrl } : {}),
+    ...(supabaseAnonKey ? { supabaseAnonKey } : {}),
   };
 }
