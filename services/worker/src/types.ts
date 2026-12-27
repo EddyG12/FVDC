@@ -9,6 +9,23 @@ export interface ClaimedTask {
   payload: Record<string, unknown>;
 }
 
+export interface AiUsageInput {
+  taskId: string;
+  requestKey: string;
+  provider: "openai" | "gemini";
+  model: string;
+  operation: string;
+  inputTokens: number;
+  outputTokens: number;
+  estimatedCostUsd: number;
+}
+
+export interface AiUsageResult {
+  inserted: boolean;
+  monthlyTotalUsd: number;
+  alertsTriggeredUsd: number[];
+}
+
 export interface TaskContext {
   task: ClaimedTask;
   signal: AbortSignal;
