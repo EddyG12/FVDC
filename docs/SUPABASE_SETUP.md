@@ -23,6 +23,7 @@ The existing migrations are:
 
 - `supabase/migrations/20261227000100_profiles_and_projects.sql`
 - `supabase/migrations/20261227000200_workflow_orchestrator.sql`
+- `supabase/migrations/20261227000400_workflow_brief.sql`
 
 Neither migration is considered applied until its execution is explicitly authorized and verified in the dedicated FVDC test project.
 
@@ -35,7 +36,7 @@ Before applying either migration:
 5. Apply it once using the approved Supabase SQL workflow.
 6. Inspect tables, functions, triggers, grants, and RLS policies before using the API.
 
-The workflow migration creates workflows, workflow runs, ordered tasks, audit events, approval records, and idempotency records. It also defines RPC functions for transactional workflow creation and recording approval decisions. It does not create a worker, queue, storage bucket, or publication integration.
+The workflow migrations create workflows, workflow runs, ordered tasks, audit events, approval records, and idempotency records. The brief migration adds a backward-compatible RPC overload that stores the production brief in the initial script task payload and scopes idempotency to the brief. It also defines RPC functions for transactional workflow creation and recording approval decisions. It does not create a worker, queue, storage bucket, or publication integration.
 
 ## Live verification checklist
 
