@@ -54,3 +54,26 @@ npm run typecheck
 npm test
 npm run build
 ```
+
+
+## Script generation providers
+
+The script handler is registered only when the worker is explicitly enabled, a dedicated database URL is configured, both provider API keys are present, and all four token-price settings are positive. Without that complete configuration, no task handler is registered and no workflow task is claimed.
+
+Required worker environment:
+- `FVDC_WORKER_ENABLED=true`
+- `FVDC_WORKER_DATABASE_URL` (dedicated login granted membership in `fvdc_worker`)
+- `OPENAI_API_KEY`
+- `GEMINI_API_KEY`
+- `FVDC_OPENAI_INPUT_USD_PER_MILLION`
+- `FVDC_OPENAI_OUTPUT_USD_PER_MILLION`
+- `FVDC_GEMINI_INPUT_USD_PER_MILLION`
+- `FVDC_GEMINI_OUTPUT_USD_PER_MILLION`
+
+Optional model settings:
+- `FVDC_OPENAI_MODEL` (default `gpt-4.1-mini`)
+- `FVDC_GEMINI_MODEL` (default `gemini-2.5-flash`)
+
+Token prices must be set from the provider's current pricing for the selected model. The worker does not assume pricing and will not register the generation handler when any rate is missing or zero. Provider keys belong only in the worker's secret manager, never in Android, the API, Git history, or logs.
+
+A generated script is persisted with a content hash and usage record in one database transaction. A worker retry reuses an already persisted script rather than issuing another provider request. The script output is readable only by its owning authenticated user. The approval trigger resumes the workflow only after an explicit approval; rejection marks the run failed and cancels pending tasks.
