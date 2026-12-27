@@ -104,6 +104,45 @@ export class WorkerRepository {
     return saved;
   }
 
+  async getAssemblyInputs(runId: string): Promise<AssemblyInputs | null> {
+    const voice = await this.pool.query<AssemblyVoiceRecord>(
+      `select v.source_script_version, v.duration_seconds, v.audio_bytes
+       from public.workflow_voice_outputs v
+       join public.workflow_tasks t on t.id = v.task_id
+       where v.run_id = $1 and t.task_type = 'voice'
+       order by t.position desc limit 1`,
+      [runId],
+    );
+    const visuals = await this.pool.query<AssemblyVisualRecord>(
+      `select v.source_script_version, v.heading, v.storage_path
+       from public.workflow_visual_outputs v
+       join public.workflow_tasks t on t.id = v.task_id
+       where v.run_id = $1 and t.task_type = 'visuals'
+       order by v.scene_number`,
+      [runId],
+    );
+    const audio = voice.rows[0];
+    if (!audio || visuals.rows.length === 0) return null;
+    return { voice: audio, visuals: visuals.rows };
+  }
+
+  async saveVideoOutput(
+    task: ClaimedTask,
+    sourceScriptVersion: string,
+    storagePath: string,
+    fileName: string,
+    fileSizeBytes: number,
+    durationSeconds: number,
+  ): Promise<{ id: string; content_version: string }> {
+    const result = await this.pool.query<{ video: { id: string; content_version: string } | null }>(
+      "select public.fvdc_worker_save_video_output($1, $2, $3, $4, $5, $6, $7) as video",
+      [task.task_id, task.lease_token, sourceScriptVersion, storagePath, fileName, fileSizeBytes, durationSeconds],
+    );
+    const saved = result.rows[0]?.video;
+    if (!saved?.id || !saved.content_version) throw new Error("video_output_persistence_failed");
+    return saved;
+  }
+
   async saveScriptOutput(
     task: ClaimedTask,
     generated: GeneratedScript,
