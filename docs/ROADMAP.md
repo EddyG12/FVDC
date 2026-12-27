@@ -12,18 +12,21 @@ This roadmap describes intended work. A stage is complete only after its impleme
 - [x] Add versioned SQL migration for profiles and projects with owner-scoped Row Level Security.
 - [x] Add bearer-token verification and project CRUD API routes.
 - [x] Keep Supabase configuration optional until a dedicated project is approved.
-- [ ] Provision a dedicated FVDC Supabase project only after explicit approval.
-- [ ] Apply the migration to the dedicated project after review and explicit approval.
+- [x] Provision a dedicated FVDC test Supabase project and configure the publishable-key environment variables.
+- [ ] Apply the identity and workflow migrations after explicit approval.
 - [ ] Verify authentication, persistence, and cross-user isolation against the real database.
 
 ## Stage 3 — API and orchestration
-- Implement API contracts and validation.
-- Add durable workflow state and task orchestration.
-- Add idempotency, retry limits, and error handling.
+- [x] Add authenticated workflow creation and listing API contracts.
+- [x] Add transactional workflow/run/task/event/idempotency creation RPC source.
+- [x] Add owner-scoped workflow schema and RLS policy source.
+- [x] Add run-state rules, bounded retry-delay calculation, and human approval RPC source.
+- [ ] Apply migrations and verify RPC, idempotency, approvals, and RLS against the live FVDC database.
+- [ ] Add worker-driven state transitions and task lifecycle endpoints.
 
 ## Stage 4 — Worker
 - Implement persistent background processing.
-- Add job claiming, status transitions, retry handling, and observability.
+- Add safe job claiming, leases, retry scheduling, and status transitions.
 - Verify restart recovery and duplicate-delivery behavior.
 
 ## Stage 5 — Specialized production agents
@@ -50,9 +53,11 @@ This roadmap describes intended work. A stage is complete only after its impleme
 
 ## Current implementation status
 - Backend foundation: TypeScript, Fastify 5, Node.js 22 in CI.
-- `GET /health` is implemented and covered by automated tests.
-- Project CRUD routes require a valid Supabase bearer token and forward the caller's token for RLS enforcement.
-- SQL migration source exists for `profiles` and `projects`; it has not been applied.
-- No Supabase project is connected, and no real database or cross-user RLS test has been performed.
-- No workflow engine, worker, AI/media provider, social integration, web client, Android client, or deployment is implemented.
+- `GET /health` and project CRUD routes exist.
+- Project and workflow routes require a verified Supabase bearer token and forward the caller's token for RLS enforcement.
+- Workflow creation uses a PostgreSQL RPC source designed to create workflow, run, ordered tasks, event, and idempotency record atomically.
+- The workflow schema and RPCs exist only as an unapplied migration.
+- Unit tests cover workflow transition rules, retry-delay calculation, API validation, and request forwarding using mocked fetch.
+- Live Supabase authentication, migration, persistence, RPC, approval, idempotency, and cross-user RLS behavior have not yet been demonstrated.
+- No persistent worker, AI/media provider, social integration, web client, Android client, or deployment is implemented.
 - A reproducible npm lockfile and GitHub branch-protection administration remain outstanding.
