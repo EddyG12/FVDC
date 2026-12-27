@@ -39,23 +39,19 @@ begin
     select 1
     from public.workflow_tasks t
     where t.run_id = v_run_id
-      and t.owner_id = v_owner
       and t.task_type = 'script'
-      and t.position = 1
-      and t.payload ? 'brief'
+      and t.payload ->> 'brief' is not null
       and t.payload ->> 'brief' is distinct from trim(p_brief)
   ) then
     raise exception 'idempotency_key_conflict' using errcode = '23505';
   end if;
 
   update public.workflow_tasks
-  set payload = jsonb_build_object('brief', trim(p_brief))
+  set payload = coalesce(payload, '{}'::jsonb) || jsonb_build_object('brief', trim(p_brief))
   where run_id = v_run_id
-    and owner_id = v_owner
     and task_type = 'script'
-    and position = 1
     and status = 'pending'
-    and payload = '{}'::jsonb;
+    and payload ->> 'brief' is null;
 
   return v_run;
 end;
