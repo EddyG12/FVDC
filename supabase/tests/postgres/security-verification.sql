@@ -10,7 +10,7 @@ declare
     'workflows', 'workflow_runs', 'workflow_tasks',
     'workflow_events', 'workflow_approvals', 'workflow_idempotency',
     'ai_usage_records', 'ai_usage_alerts', 'workflow_script_outputs',
-    'workflow_visual_outputs'
+    'workflow_visual_outputs', 'workflow_video_outputs'
   ];
 begin
   foreach v_table in array v_required_tables loop
@@ -157,6 +157,7 @@ declare
   v_duplicate_usage jsonb;
   v_second_usage jsonb;
   v_script_task_id uuid;
+  v_assembly_task_id uuid;
   v_usage_count integer;
   v_alert_count integer;
   v_null_rejected boolean := false;
@@ -254,6 +255,8 @@ begin
 
   select id into v_script_task_id from public.workflow_tasks
   where run_id = v_run_id and task_type = 'script';
+  select id into v_assembly_task_id from public.workflow_tasks
+  where run_id = v_run_id and task_type = 'assembly';
 
   insert into public.workflow_script_outputs(
     task_id, run_id, owner_id, content, content_version, provider, model,
@@ -402,15 +405,23 @@ begin
   perform public.fvdc_submit_workflow_approval(
     v_run_id, 'script', 'script-v2', 'approved', null
   );
+  insert into public.workflow_video_outputs(
+    task_id, run_id, owner_id, source_script_version, content_version,
+    content_type, file_name, storage_path, file_size_bytes, duration_seconds
+  ) values (
+    v_assembly_task_id, v_run_id, '11111111-1111-4111-8111-111111111111',
+    'script-v2', pg_catalog.repeat('a', 64), 'video/mp4', 'fvdc-video-final.mp4',
+    v_run_id::text || '/' || v_assembly_task_id::text || '/final.mp4', 2048, 1
+  );
   update public.workflow_runs set status = 'waiting_approval' where id = v_run_id;
   perform public.fvdc_submit_workflow_approval(
-    v_run_id, 'final_video', 'video-v2', 'approved', null
+    v_run_id, 'final_video', pg_catalog.repeat('a', 64), 'approved', null
   );
 
   -- A later rejection of that video must block publication.
   update public.workflow_runs set status = 'waiting_approval' where id = v_run_id;
   perform public.fvdc_submit_workflow_approval(
-    v_run_id, 'final_video', 'video-v2', 'rejected', null
+    v_run_id, 'final_video', pg_catalog.repeat('a', 64), 'rejected', null
   );
   -- Publication decisions are accepted only after the final-video gate has been resolved.
   update public.workflow_runs set status = 'completed' where id = v_run_id;
@@ -423,10 +434,10 @@ begin
     null;
   end;
 
-  -- A new script version invalidates publication of a video based on an older script.
+  -- Re-approve the persisted v2 video, then verify a newer script invalidates it.
   update public.workflow_runs set status = 'waiting_approval' where id = v_run_id;
   perform public.fvdc_submit_workflow_approval(
-    v_run_id, 'final_video', 'video-v3', 'approved', null
+    v_run_id, 'final_video', pg_catalog.repeat('a', 64), 'approved', null
   );
   update public.workflow_runs set status = 'waiting_approval' where id = v_run_id;
   insert into public.workflow_script_outputs(
@@ -443,7 +454,7 @@ begin
   update public.workflow_runs set status = 'completed' where id = v_run_id;
   begin
     perform public.fvdc_submit_workflow_approval(
-      v_run_id, 'publication', 'video-v3', 'approved', 'test-destination'
+      v_run_id, 'publication', pg_catalog.repeat('a', 64), 'approved', 'test-destination'
     );
     raise exception 'SECURITY REGRESSION: publication accepted video based on stale script';
   exception when check_violation then
@@ -495,6 +506,13 @@ begin
   where owner_id = '11111111-1111-4111-8111-111111111111';
   if v_visible <> 0 then
     raise exception 'RLS leak: user B can read user A scene image metadata';
+  end if;
+
+  select count(*) into v_visible
+  from public.workflow_video_outputs
+  where owner_id = '11111111-1111-4111-8111-111111111111';
+  if v_visible <> 0 then
+    raise exception 'RLS leak: user B can read user A final video metadata';
   end if;
 end;
 $$;
