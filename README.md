@@ -1,54 +1,57 @@
 # FVDC — Fábrica Viral de Contenido
 
-FVDC is an independent audiovisual content-production platform for web and Android.
+FVDC is an audiovisual content-production platform for Android, with a central API and a separate background worker. The product is designed so a person without technical experience can turn an idea into a complete video through a guided workflow.
 
-## Product direction
+## Product journey
 
-FVDC helps a user turn a video idea into a reviewable production workflow:
+1. **Prepare your system:** guided setup and learning materials inside FVDC.
+2. **Write your idea:** generate a script, review it, and explicitly approve the exact version.
+3. **See your idea as a video:** generate voice and visual assets, assemble and render the video, review it, request changes, and download it.
+4. **Publish your video:** connect social accounts through a guided flow and require explicit authorization before every publication.
 
-1. Submit a content idea.
-2. Generate a script and review it.
-3. Produce voice, visual assets, and an edited video.
-4. Review the result and request revisions.
-5. Prepare content for social platforms.
-6. Require explicit human approval before any publication.
-7. Track performance and learn from results.
+Human approval is a required workflow gate. A rejected script must stop downstream work; every new script revision requires a new explicit approval. Publication must never happen implicitly.
 
-## Product decisions
+## Current architecture
 
-- Platforms: web and Android.
-- Production mode: hybrid automation with human approval gates.
-- Publication: never publish without explicit user approval.
-- Project boundary: FVDC is independent from GEDDY. Do not reuse GEDDY credentials, databases, storage buckets, deployments, or secrets.
+- **Android:** Kotlin and Jetpack Compose client.
+- **API:** TypeScript and Fastify; handles authentication, projects, workflow requests, approvals, and reads.
+- **Worker:** Node.js and TypeScript; separate task-processing runtime, disabled by default.
+- **Data:** Supabase Auth and PostgreSQL with owner-scoped Row Level Security.
+- **Automation:** GitHub Actions for API, Worker, Android, and disposable PostgreSQL verification.
+- **Deployment:** a Vercel API deployment exists, but the deployed revision must be checked separately from the latest GitHub main branch.
 
-## Planned system areas
+## Implementation status
 
-- Web application
-- Android application
-- Central API and orchestration
-- Persistent worker for long-running jobs
-- Supabase authentication, PostgreSQL, and storage (subject to later configuration)
-- Specialized content agents
-- Audio/video production integrations
-- Human review and publication approval
-- Analytics and quality evaluation
+### Implemented in the repository
 
-These are planned capabilities, not claims that the integrations or features are already implemented.
+- Android application and authenticated API integration.
+- API health, project, and workflow foundations.
+- Workflow/run/task/event/idempotency database migrations.
+- Human approval RPC and version-bound approval logic.
+- Script-generation handler with OpenAI primary and Gemini fallback adapters.
+- Immutable script outputs, usage accounting, retry-safe persistence, and script revision lifecycle in SQL/source.
+- Automated API, Worker, Android, and disposable PostgreSQL checks.
 
-## Current implementation status
+### Not yet verified or operational in production
 
-The repository contains a TypeScript/Fastify API foundation with an HTTP health endpoint, Supabase bearer-token verification, authenticated project CRUD routes, and a versioned SQL migration for profiles and projects. The migration has not been applied, and no live Supabase project is connected. Automated checks run through GitHub Actions.
+- The live Supabase migration history and schema are not fully reconciled with migrations 004 through 008.
+- Live script-output and AI-usage tables/functions are missing from the current database audit.
+- The Worker remains disabled and has no confirmed persistent production hosting or provider credentials.
+- No live AI provider calls have been enabled or verified.
+- Voice generation, image generation, animation, video assembly/rendering, and final-video download are not complete end-to-end capabilities.
+- A responsive web client, social account connections, authorized publishing, and analytics remain pending.
 
-The web client, Android client, workflow orchestrator, persistent worker, specialized agents, media integrations, publishing integrations, and production deployment are not implemented or verified.
+A successful CI run proves the tested source works in the disposable CI environment; it does not prove that the live Supabase project or deployed API has the same revision or schema.
 
-See [docs/ROADMAP.md](docs/ROADMAP.md) for the staged status and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the proposed architecture.
+## Safety and cost boundaries
 
-## Security principles
+- Never commit credentials, access tokens, private keys, database passwords, or production data.
+- Keep privileged Supabase credentials out of Android, browser clients, API logs, and source control.
+- Keep FVDC resources separate from GEDDY. Do not reuse GEDDY credentials, databases, storage, deployments, or secrets.
+- Keep the Worker disabled until its database schema, hosting, credentials, retries, and cost controls are verified.
+- Do not activate paid AI/media providers without explicit authorization.
+- Preserve immutable script history and require human approval of each new script version.
+- Require explicit user authorization before any social publication.
+- Review and merge changes through pull requests; do not merge or deploy without explicit approval.
 
-- Never commit credentials, access tokens, private keys, or production data.
-- Keep environment-specific values in local environment files or approved secret stores.
-- Commit only placeholder variable names in `.env.example`.
-- The API uses the Supabase anon key with the authenticated user's bearer token; it does not require or consume a service-role key.
-- Keep FVDC resources separate from GEDDY.
-- Review changes before merging into the default branch.
-- Keep development, testing, and production resources separate.
+See the roadmap, architecture, and Supabase setup documents for details.
