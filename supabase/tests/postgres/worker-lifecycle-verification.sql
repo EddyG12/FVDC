@@ -111,7 +111,7 @@ begin
   v_run := public.fvdc_create_workflow_run(
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
     'worker-recovery-key-002',
-    array['script']
+    array['script', 'assembly']
   );
   v_run_id := (v_run->>'id')::uuid;
   select * into v_task
