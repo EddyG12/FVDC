@@ -352,7 +352,7 @@ create or replace function public.fvdc_worker_claim(
   p_lease_seconds integer default 60
 )
 returns table (
-  task_id uuid, run_id uuid, task_type text, position integer,
+  task_id uuid, run_id uuid, task_type text, task_position integer,
   attempt_count integer, max_attempts integer, lease_token uuid,
   payload jsonb
 )
