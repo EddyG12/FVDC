@@ -56,3 +56,30 @@ test("records usage idempotently and logs crossed thresholds without stopping pr
   assert.equal(calls, 1);
   assert.ok(messages.some((message) => message.includes("AI monthly spend alert threshold crossed")));
 });
+
+test("does not emit duplicate spend alerts when the usage event was already recorded", async () => {
+  const messages: string[] = [];
+  const logger: WorkerLogger = {
+    info: (message) => messages.push(message),
+    error: (message) => messages.push(message),
+  };
+  const repository = {
+    recordAiUsage: async () => ({
+      inserted: false,
+      monthlyTotalUsd: 27.5,
+      alertsTriggeredUsd: [],
+    }),
+  };
+  await recordAiUsage(repository as never, { aiSpendAlertThresholdsUsd: [10, 25, 50] }, logger, {
+    taskId: "task-duplicate",
+    requestKey: "script-v1",
+    provider: "openai",
+    model: "configured-model",
+    operation: "script_generation",
+    inputTokens: 100,
+    outputTokens: 200,
+    estimatedCostUsd: 0.025,
+  });
+  assert.equal(messages.length, 1);
+  assert.ok(messages[0].includes("Duplicate AI usage event ignored"));
+});
