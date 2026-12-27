@@ -1,3 +1,4 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
 import Fastify, { type FastifyInstance } from "fastify";
 import { loadConfig, type AppConfig } from "./config/env.js";
 import { registerAuthContext } from "./plugins/auth.js";
@@ -21,7 +22,14 @@ export function buildApp(config: AppConfig = loadConfig()): FastifyInstance {
   return app;
 }
 
-// Vercel detects src/app.ts as the Fastify entry point and expects an app instance.
 const app = buildApp();
+let appReady: Promise<void> | undefined;
 
-export default app;
+export default async function handler(
+  request: IncomingMessage,
+  response: ServerResponse,
+): Promise<void> {
+  appReady ??= app.ready();
+  await appReady;
+  app.server.emit("request", request, response);
+}
