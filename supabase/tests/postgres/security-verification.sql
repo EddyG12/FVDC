@@ -106,6 +106,7 @@ begin
   perform public.fvdc_submit_workflow_approval(
     v_run_id, 'script', 'script-v1', 'approved', null
   );
+  update public.workflow_runs set status = 'waiting_approval' where id = v_run_id;
   perform public.fvdc_submit_workflow_approval(
     v_run_id, 'script', 'script-v1', 'rejected', null
   );
@@ -148,6 +149,7 @@ begin
   perform public.fvdc_submit_workflow_approval(
     v_run_id, 'final_video', 'video-v3', 'approved', null
   );
+  update public.workflow_runs set status = 'waiting_approval' where id = v_run_id;
   perform public.fvdc_submit_workflow_approval(
     v_run_id, 'script', 'script-v3', 'approved', null
   );
