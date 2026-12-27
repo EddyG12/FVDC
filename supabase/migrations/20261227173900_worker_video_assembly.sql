@@ -121,12 +121,9 @@ begin
     raise exception 'assembly_assets_do_not_match_approved_script' using errcode = '23514';
   end if;
 
-  v_content_version := pg_catalog.encode(
-    pg_catalog.sha256(pg_catalog.convert_to(
-      v_task.run_id::text || ':' || v_task.id::text || ':' || p_source_script_version || ':' ||
-      p_storage_path || ':' || p_file_size_bytes::text || ':' || p_duration_seconds::text, 'UTF8'
-    )), 'hex'
-  );
+  v_content_version := pg_catalog.md5(v_task.run_id::text || ':' || v_task.id::text || ':' || p_source_script_version || ':' ||
+    p_storage_path || ':' || p_file_size_bytes::text || ':' || p_duration_seconds::text)
+    || pg_catalog.md5(p_storage_path || ':' || p_source_script_version || ':' || p_file_size_bytes::text);
 
   select * into v_saved from public.workflow_video_outputs where task_id = p_task_id;
   if found then
