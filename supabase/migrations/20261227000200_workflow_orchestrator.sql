@@ -125,8 +125,8 @@ grant select, insert, update, delete on public.workflows to authenticated;
 grant select, insert, update, delete on public.workflow_runs to authenticated;
 grant select, insert, update, delete on public.workflow_tasks to authenticated;
 grant select on public.workflow_events to authenticated;
-grant select, insert, update on public.workflow_approvals to authenticated;
-grant select, insert, delete on public.workflow_idempotency to authenticated;
+grant select on public.workflow_approvals to authenticated;
+grant select on public.workflow_idempotency to authenticated;
 
 -- One database transaction creates the workflow, run, ordered tasks, event and idempotency record.
 create or replace function public.fvdc_create_workflow_run(
@@ -136,9 +136,9 @@ create or replace function public.fvdc_create_workflow_run(
 )
 returns jsonb
 language plpgsql
-security invoker
+security definer
 set search_path = ''
-as $$
+as $
 declare
   v_owner uuid := auth.uid();
   v_hash text;
@@ -211,9 +211,9 @@ create or replace function public.fvdc_submit_workflow_approval(
 )
 returns jsonb
 language plpgsql
-security invoker
+security definer
 set search_path = ''
-as $$
+as $
 declare
   v_owner uuid := auth.uid();
   v_approval public.workflow_approvals%rowtype;
@@ -234,6 +234,20 @@ begin
   if not exists (select 1 from public.workflow_runs r where r.id = p_run_id
     and r.owner_id = v_owner and r.status = 'waiting_approval') then
     raise exception 'workflow_not_waiting_for_approval' using errcode = 'P0002';
+  end if;
+  if p_approval_type = 'final_video' and not exists (
+    select 1 from public.workflow_approvals a where a.run_id = p_run_id
+      and a.owner_id = v_owner and a.approval_type = 'script'
+      and a.decision = 'approved'
+  ) then
+    raise exception 'script_approval_required' using errcode = '23514';
+  end if;
+  if p_approval_type = 'publication' and not exists (
+    select 1 from public.workflow_approvals a where a.run_id = p_run_id
+      and a.owner_id = v_owner and a.approval_type = 'final_video'
+      and a.decision = 'approved'
+  ) then
+    raise exception 'final_video_approval_required' using errcode = '23514';
   end if;
 
   insert into public.workflow_approvals(
