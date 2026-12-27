@@ -630,11 +630,12 @@ private fun VoiceOutputCard(
         var audioFile: File? = null
         var player: MediaPlayer? = null
         try {
-            audioFile = withContext(Dispatchers.IO) {
+            val file = withContext(Dispatchers.IO) {
                 File(context.cacheDir, "fvdc-" + output.id + ".wav").apply {
                     writeBytes(output.audioBytes)
                 }
             }
+            audioFile = file
             player = MediaPlayer().apply {
                 setOnPreparedListener { prepared = true }
                 setOnCompletionListener {
@@ -647,9 +648,9 @@ private fun VoiceOutputCard(
                     prepared = false
                     true
                 }
-                setDataSource(audioFile.absolutePath)
+                setDataSource(file.absolutePath)
             }
-            session = VoicePlaybackSession(audioFile, player)
+            session = VoicePlaybackSession(file, player)
             player.prepareAsync()
         } catch (error: Exception) {
             player?.release()
