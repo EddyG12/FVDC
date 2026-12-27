@@ -8,6 +8,10 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 
 interface SessionTokenStorage {
     fun save(tokens: SessionTokens)
@@ -73,10 +77,8 @@ class AuthRepository(
 
     private fun requireConfigured() {
         check(config.isConfigured) {
-            "Falta configuración de FVDC o Supabase. Comprueba la configuración de compilación."
+            config.configurationError ?: "La configuración de FVDC no es válida."
         }
-        require(config.apiBaseUrl.startsWith("https://")) { "La API de FVDC debe usar HTTPS." }
-        require(config.supabaseUrl.startsWith("https://")) { "Supabase debe usar HTTPS." }
     }
 
     private fun request(path: String, body: JSONObject): JSONObject {
@@ -90,7 +92,7 @@ class AuthRepository(
         val response = try {
             http.newCall(request).execute()
         } catch (error: IOException) {
-            throw IOException("No se pudo conectar con Supabase. Comprueba tu conexión e inténtalo de nuevo.", error)
+            throw IOException(connectionErrorMessage(error), error)
         }
 
         response.use {
@@ -99,6 +101,29 @@ class AuthRepository(
                 throw IOException(authenticationError(it.code, text))
             }
             return if (text.isBlank()) JSONObject() else JSONObject(text)
+        }
+    }
+
+    private fun connectionErrorMessage(error: IOException): String {
+        val cause = generateSequence(error as Throwable?) { it.cause }
+            .firstOrNull {
+                it is UnknownHostException ||
+                    it is SocketTimeoutException ||
+                    it is SSLException ||
+                    it is ConnectException
+            }
+
+        return when (cause) {
+            is UnknownHostException ->
+                "No se pudo resolver la dirección de Supabase. Comprueba el DNS o la conexión del teléfono."
+            is SocketTimeoutException ->
+                "La conexión con Supabase agotó el tiempo de espera. Inténtalo de nuevo."
+            is SSLException ->
+                "No se pudo establecer una conexión segura con Supabase. Comprueba la fecha y la red del teléfono."
+            is ConnectException ->
+                "No se pudo establecer conexión con Supabase. Comprueba tu red e inténtalo de nuevo."
+            else ->
+                "No se pudo conectar con Supabase. Comprueba tu conexión e inténtalo de nuevo."
         }
     }
 
