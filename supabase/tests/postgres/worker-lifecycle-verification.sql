@@ -62,6 +62,15 @@ begin
     raise exception 'script completion must pause for human approval';
   end if;
 
+  insert into public.workflow_script_outputs(
+    task_id, run_id, owner_id, content, content_version, provider, model,
+    input_tokens, output_tokens, estimated_cost_usd
+  )
+  select id, run_id, owner_id,
+    'A verified test script with a title, opening, scene sequence, narration and a closing message.',
+    'script-v1', 'openai', 'test-model', 10, 10, 0.001
+  from public.workflow_tasks where id = v_task.task_id;
+
   perform public.fvdc_submit_workflow_approval(v_run_id, 'script', 'script-v1', 'approved', null);
 
   select * into v_task
