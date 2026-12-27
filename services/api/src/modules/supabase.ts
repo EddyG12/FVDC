@@ -11,6 +11,17 @@ export interface ProjectRecord {
 }
 
 const REQUEST_TIMEOUT_MS = 10_000;
+const ALLOWED_DATA_ENDPOINTS = new Set([
+  "/rest/v1/projects",
+  "/rest/v1/workflows",
+  "/rest/v1/workflow_runs",
+  "/rest/v1/workflow_tasks",
+  "/rest/v1/workflow_events",
+  "/rest/v1/workflow_approvals",
+  "/rest/v1/workflow_idempotency",
+  "/rest/v1/rpc/fvdc_create_workflow_run",
+  "/rest/v1/rpc/fvdc_submit_workflow_approval",
+]);
 
 function configuredProjectUrl(config: AppConfig): string {
   if (!config.supabaseUrl || !config.supabasePublishableKey) {
@@ -19,18 +30,18 @@ function configuredProjectUrl(config: AppConfig): string {
   return config.supabaseUrl;
 }
 
-function projectEndpoint(baseUrl: string, path: string): URL {
+function dataEndpoint(baseUrl: string, path: string): URL {
   if (!path || path.startsWith("/") || path.includes("\\")) {
-    throw new Error("Invalid Supabase project endpoint.");
+    throw new Error("Invalid Supabase data endpoint.");
   }
 
   const endpoint = new URL(path, `${baseUrl}/rest/v1/`);
   if (
     endpoint.origin !== baseUrl ||
-    endpoint.pathname !== "/rest/v1/projects" ||
+    !ALLOWED_DATA_ENDPOINTS.has(endpoint.pathname) ||
     endpoint.hash
   ) {
-    throw new Error("Invalid Supabase project endpoint.");
+    throw new Error("Invalid Supabase data endpoint.");
   }
 
   return endpoint;
@@ -75,7 +86,7 @@ export async function supabaseRequest<T>(
   const baseUrl = configuredProjectUrl(config);
   if (!token.trim()) throw new Error("A user access token is required.");
 
-  const endpoint = projectEndpoint(baseUrl, path);
+  const endpoint = dataEndpoint(baseUrl, path);
   const headers = new Headers(init.headers);
   headers.set("apikey", config.supabasePublishableKey!);
   headers.set("authorization", `Bearer ${token}`);
