@@ -27,15 +27,23 @@ export function loadConfig(
     throw new Error("SUPABASE_URL and SUPABASE_ANON_KEY must be configured together.");
   }
 
-  if (supabaseUrl && !URL.canParse(supabaseUrl)) {
-    throw new Error("SUPABASE_URL must be a valid URL.");
+  if (supabaseUrl) {
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(supabaseUrl);
+    } catch {
+      throw new Error("SUPABASE_URL must be a valid URL.");
+    }
+    if (parsedUrl.protocol !== "https:") {
+      throw new Error("SUPABASE_URL must use HTTPS.");
+    }
   }
 
   return {
     host: env.HOST?.trim() || "127.0.0.1",
     port: readPort(env.PORT),
     logLevel: env.LOG_LEVEL?.trim() || "info",
-    ...(supabaseUrl ? { supabaseUrl } : {}),
+    ...(supabaseUrl ? { supabaseUrl: supabaseUrl.replace(/\\/+$/, "") } : {}),
     ...(supabaseAnonKey ? { supabaseAnonKey } : {}),
   };
 }
