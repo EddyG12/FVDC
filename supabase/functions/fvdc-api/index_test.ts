@@ -74,7 +74,7 @@ Deno.test("single publishable key remains supported for local compatibility", as
   const result = await handler(new Request("https://example.test/functions/v1/fvdc-api/projects", {
     headers: { authorization: "Bearer valid-token" },
   }));
-  assertEquals(result.status, 502);
+  assertEquals(result.status, 200);
 });
 
 Deno.test("legacy anon key remains supported for older Supabase projects", async () => {
@@ -88,7 +88,7 @@ Deno.test("legacy anon key remains supported for older Supabase projects", async
   const result = await handler(new Request("https://example.test/functions/v1/fvdc-api/projects", {
     headers: { authorization: "Bearer valid-token" },
   }));
-  assertEquals(result.status, 502);
+  assertEquals(result.status, 200);
 });
 
 Deno.test("workflow creation enforces script and assembly approval boundaries", async () => {
