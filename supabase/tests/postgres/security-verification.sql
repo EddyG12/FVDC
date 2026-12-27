@@ -1,0 +1,183 @@
+begin;
+
+-- Runs only against the disposable PostgreSQL service created by CI.
+-- It never reads or connects to the FVDC Supabase project.
+
+do $$
+declare
+  v_table text;
+  v_required_tables text[] := array[
+    'workflows', 'workflow_runs', 'workflow_tasks',
+    'workflow_events', 'workflow_approvals', 'workflow_idempotency'
+  ];
+begin
+  foreach v_table in array v_required_tables loop
+    if to_regclass('public.' || v_table) is null then
+      raise exception 'missing workflow table: %', v_table;
+    end if;
+    if not exists (
+      select 1 from pg_class c
+      where c.oid = to_regclass('public.' || v_table)
+        and c.relrowsecurity
+    ) then
+      raise exception 'RLS is not enabled on %', v_table;
+    end if;
+  end loop;
+
+  if has_function_privilege('anon',
+    'public.fvdc_create_workflow_run(uuid,text,text[])', 'EXECUTE') then
+    raise exception 'anon must not execute workflow creation RPC';
+  end if;
+  if has_function_privilege('anon',
+    'public.fvdc_submit_workflow_approval(uuid,text,text,text,text)', 'EXECUTE') then
+    raise exception 'anon must not execute approval RPC';
+  end if;
+  if not has_function_privilege('authenticated',
+    'public.fvdc_create_workflow_run(uuid,text,text[])', 'EXECUTE') then
+    raise exception 'authenticated must execute workflow creation RPC';
+  end if;
+
+  if has_table_privilege('authenticated', 'public.workflow_tasks', 'INSERT')
+    or has_table_privilege('authenticated', 'public.workflow_tasks', 'UPDATE')
+    or has_table_privilege('authenticated', 'public.workflow_events', 'INSERT')
+    or has_table_privilege('authenticated', 'public.workflow_approvals', 'INSERT')
+    or has_table_privilege('authenticated', 'public.workflow_idempotency', 'SELECT') then
+    raise exception 'authenticated has an unexpected direct table privilege';
+  end if;
+end;
+$$;
+
+insert into auth.users (id) values
+  ('11111111-1111-4111-8111-111111111111'),
+  ('22222222-2222-4222-8222-222222222222');
+
+insert into public.projects (id, owner_id, name)
+values
+  ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+   '11111111-1111-4111-8111-111111111111', 'Owner A project');
+
+-- Exercise the transactional RPC and its idempotency behavior as the DB owner,
+-- while auth.uid() resolves the simulated authenticated identity.
+do $$
+declare
+  v_first jsonb;
+  v_second jsonb;
+  v_run_id uuid;
+  v_conflict_detected boolean := false;
+begin
+  perform set_config('request.jwt.claim.sub',
+    '11111111-1111-4111-8111-111111111111', true);
+
+  v_first := public.fvdc_create_workflow_run(
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    'ci-idempotency-key-001',
+    array['script', 'voice', 'assembly']
+  );
+  v_second := public.fvdc_create_workflow_run(
+    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    'ci-idempotency-key-001',
+    array['script', 'voice', 'assembly']
+  );
+
+  if v_first->>'id' is distinct from v_second->>'id' then
+    raise exception 'repeated idempotency key created a second run';
+  end if;
+
+  v_run_id := (v_first->>'id')::uuid;
+
+  begin
+    perform public.fvdc_create_workflow_run(
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      'ci-idempotency-key-001',
+      array['script', 'assembly']
+    );
+  exception when unique_violation then
+    v_conflict_detected := true;
+  end;
+
+  if not v_conflict_detected then
+    raise exception 'same idempotency key with a different payload was accepted';
+  end if;
+
+  update public.workflow_runs
+  set status = 'waiting_approval'
+  where id = v_run_id;
+
+  perform public.fvdc_submit_workflow_approval(
+    v_run_id, 'script', 'script-v1', 'approved', null
+  );
+  perform public.fvdc_submit_workflow_approval(
+    v_run_id, 'script', 'script-v1', 'rejected', null
+  );
+
+  -- A later rejection must revoke the earlier approval for the same version.
+  -- This assertion currently exposes the historical-approval bug in migration 002.
+  begin
+    perform public.fvdc_submit_workflow_approval(
+      v_run_id, 'final_video', 'video-v1', 'approved', null
+    );
+    raise exception 'SECURITY REGRESSION: rejected script still allowed final-video approval';
+  exception when check_violation then
+    null;
+  end;
+
+  -- A valid script version permits video approval and records its source version.
+  perform public.fvdc_submit_workflow_approval(
+    v_run_id, 'script', 'script-v2', 'approved', null
+  );
+  perform public.fvdc_submit_workflow_approval(
+    v_run_id, 'final_video', 'video-v2', 'approved', null
+  );
+
+  -- A later rejection of that video must block publication.
+  perform public.fvdc_submit_workflow_approval(
+    v_run_id, 'final_video', 'video-v2', 'rejected', null
+  );
+  begin
+    perform public.fvdc_submit_workflow_approval(
+      v_run_id, 'publication', 'video-v2', 'approved', 'test-destination'
+    );
+    raise exception 'SECURITY REGRESSION: rejected video still allowed publication';
+  exception when check_violation then
+    null;
+  end;
+
+  -- A new script version invalidates publication of a video based on an older script.
+  perform public.fvdc_submit_workflow_approval(
+    v_run_id, 'final_video', 'video-v3', 'approved', null
+  );
+  perform public.fvdc_submit_workflow_approval(
+    v_run_id, 'script', 'script-v3', 'approved', null
+  );
+  begin
+    perform public.fvdc_submit_workflow_approval(
+      v_run_id, 'publication', 'video-v3', 'approved', 'test-destination'
+    );
+    raise exception 'SECURITY REGRESSION: publication accepted video based on stale script';
+  exception when check_violation then
+    null;
+  end;
+end;
+$$;
+
+-- Verify owner isolation through RLS using the authenticated database role.
+set local role authenticated;
+select set_config('request.jwt.claim.sub',
+  '22222222-2222-4222-8222-222222222222', true);
+
+do $$
+declare
+  v_visible integer;
+begin
+  select count(*) into v_visible
+  from public.projects
+  where id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+  if v_visible <> 0 then
+    raise exception 'RLS leak: user B can read user A project';
+  end if;
+end;
+$$;
+
+reset role;
+rollback;

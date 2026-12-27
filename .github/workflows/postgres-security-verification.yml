@@ -1,0 +1,63 @@
+name: FVDC PostgreSQL Security Verification
+
+on:
+  push:
+    branches:
+      - "test/**"
+      - "fix/nivel-9-approval-state"
+  pull_request:
+    branches:
+      - main
+      - "test/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fvdc-postgres-security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  migration-and-security:
+    name: Disposable PostgreSQL migration and security checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: fvdc_verification
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fvdc_verification"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGDATABASE: fvdc_verification
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes postgresql-client
+
+      - name: Bootstrap disposable Supabase-compatible auth schema
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/postgres/bootstrap.sql
+
+      - name: Apply FVDC migrations to disposable PostgreSQL only
+        run: |
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227000100_profiles_and_projects.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227000200_workflow_orchestrator.sql
+
+      - name: Verify schema, grants, RLS, idempotency and approval gates
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/postgres/security-verification.sql
