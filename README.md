@@ -40,7 +40,9 @@ Human approval is a required workflow gate. A rejected script must stop downstre
 - Live script-output and AI-usage tables/functions are missing from the current database audit.
 - The Worker remains disabled and has no confirmed persistent production hosting or provider credentials.
 - No live AI provider calls have been enabled or verified.
-- Audio synthesis, image generation, animation, video assembly/rendering, and final-video download are not complete end-to-end capabilities. The current voice and visuals handlers prepare plans only.
+- Local WAV narration synthesis and private per-scene PNG generation are implemented in source. A guarded FFmpeg assembly handler now combines the approved narration and matching scene images, burns in scene-heading subtitles, and writes a private MP4 with a SHA-256 content version.
+- Authenticated API routes and Android source support final MP4 preview, download, and explicit `final_video` approval bound to the exact file hash.
+- Video assembly remains disabled by default and requires FFmpeg plus a separate explicit runtime opt-in. The new video-output migration is source-only; live database, API deployment, Worker activation, and device-level playback have not been verified.
 - A responsive web client, social account connections, authorized publishing, and analytics remain pending.
 
 A successful CI run proves the tested source works in the disposable CI environment; it does not prove that the live Supabase project or deployed API has the same revision or schema.
