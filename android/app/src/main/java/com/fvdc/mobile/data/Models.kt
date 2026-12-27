@@ -14,6 +14,14 @@ data class WorkflowRun(
     val correlationId: String,
 )
 
+data class ScriptOutput(
+    val id: String,
+    val content: String,
+    val contentVersion: String,
+    val provider: String,
+    val model: String,
+)
+
 data class ApprovalRequest(
     val approvalType: String,
     val contentVersion: String,
