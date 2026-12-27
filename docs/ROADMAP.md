@@ -21,6 +21,8 @@ This roadmap describes intended work. A stage is complete only after its impleme
 - [x] Add transactional workflow/run/task/event/idempotency creation RPC source.
 - [x] Add owner-scoped workflow schema and RLS policy source.
 - [x] Add run-state rules, bounded retry-delay calculation, and human approval RPC source.
+- [x] Correct approval ordering so later rejection invalidates earlier approval and bind video approval to its source script version.
+- [x] Execute both migrations and the documented security/regression assertions in disposable PostgreSQL 16 in GitHub Actions.
 - [ ] Apply migrations and verify RPC, idempotency, approvals, and RLS against the live FVDC database.
 - [ ] Add worker-driven state transitions and task lifecycle endpoints.
 
@@ -55,9 +57,11 @@ This roadmap describes intended work. A stage is complete only after its impleme
 - Backend foundation: TypeScript, Fastify 5, Node.js 22 in CI.
 - `GET /health` and project CRUD routes exist.
 - Project and workflow routes require a verified Supabase bearer token and forward the caller's token for RLS enforcement.
-- Workflow creation uses a PostgreSQL RPC source designed to create workflow, run, ordered tasks, event, and idempotency record atomically.
-- The workflow schema and RPCs exist only as an unapplied migration.
-- Unit tests cover workflow transition rules, retry-delay calculation, API validation, and request forwarding using mocked fetch.
-- Live Supabase authentication, migration, persistence, RPC, approval, idempotency, and cross-user RLS behavior have not yet been demonstrated.
+- Workflow creation uses a PostgreSQL RPC designed to create workflow, run, ordered tasks, event, and idempotency record atomically.
+- Workflow schema and RPCs are present as migrations and have been executed successfully in a disposable PostgreSQL 16 CI service.
+- Approval RPC enforces latest-decision semantics and links final-video approval to its source script version; regression assertions pass in disposable PostgreSQL.
+- API typecheck, unit/HTTP tests, and build passed in PR CI and post-merge CI.
+- Live Supabase migration, authentication, persistence, RPC, approval, idempotency, and cross-user RLS behavior have not yet been demonstrated.
 - No persistent worker, AI/media provider, social integration, web client, Android client, or deployment is implemented.
 - A reproducible npm lockfile and GitHub branch-protection administration remain outstanding.
+- Detailed Level 9 closeout: `docs/LEVEL-9-CLOSEOUT.md`.
