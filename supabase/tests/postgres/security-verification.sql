@@ -158,7 +158,7 @@ begin
     null;
   end;
 end;
-$;
+$$;
 
 -- Verify owner isolation through RLS using the authenticated database role.
 set local role authenticated;
