@@ -18,6 +18,7 @@ const ALLOWED_DATA_ENDPOINTS = new Set([
   "/rest/v1/workflow_tasks",
   "/rest/v1/workflow_events",
   "/rest/v1/workflow_approvals",
+  "/rest/v1/workflow_script_outputs",
   "/rest/v1/workflow_idempotency",
   "/rest/v1/rpc/fvdc_create_workflow_run",
   "/rest/v1/rpc/fvdc_submit_workflow_approval",
