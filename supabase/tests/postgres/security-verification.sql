@@ -148,6 +148,7 @@ begin
   end;
 
   -- A new script version invalidates publication of a video based on an older script.
+  update public.workflow_runs set status = 'waiting_approval' where id = v_run_id;
   perform public.fvdc_submit_workflow_approval(
     v_run_id, 'final_video', 'video-v3', 'approved', null
   );
