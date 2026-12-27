@@ -27,12 +27,9 @@ if (!config.enabled || !config.databaseUrl) {
   });
   const runtime = new WorkerRuntime(new WorkerRepository(pool), handlers, config, logger);
 
-  const shutdown = async () => {
-    runtime.stop();
-    await pool.end();
-  };
-  process.once("SIGINT", () => void shutdown());
-  process.once("SIGTERM", () => void shutdown());
+  const requestShutdown = () => runtime.stop();
+  process.once("SIGINT", requestShutdown);
+  process.once("SIGTERM", requestShutdown);
   await runtime.run();
   await pool.end();
 }
