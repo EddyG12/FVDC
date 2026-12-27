@@ -39,11 +39,15 @@ export function loadConfig(
     }
   }
 
+  const normalizedSupabaseUrl = supabaseUrl?.endsWith("/")
+    ? supabaseUrl.slice(0, -1)
+    : supabaseUrl;
+
   return {
     host: env.HOST?.trim() || "127.0.0.1",
     port: readPort(env.PORT),
     logLevel: env.LOG_LEVEL?.trim() || "info",
-    ...(supabaseUrl ? { supabaseUrl: supabaseUrl.replace(/\\/+$/, "") } : {}),
+    ...(normalizedSupabaseUrl ? { supabaseUrl: normalizedSupabaseUrl } : {}),
     ...(supabaseAnonKey ? { supabaseAnonKey } : {}),
   };
 }
