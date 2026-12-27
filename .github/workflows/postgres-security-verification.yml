@@ -7,6 +7,7 @@ on:
       - "fix/nivel-9-approval-state"
       - "feat/nivel-10-persistent-worker"
       - "feat/ai-usage-monitoring-policy"
+      - "feat/script-generation-openai-gemini"
   pull_request:
     branches:
       - main
@@ -63,6 +64,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227000400_workflow_brief.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227000500_ai_usage_monitoring.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227000600_ai_usage_monitoring_concurrency.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227000700_script_generation_and_approval_gate.sql
 
       - name: Verify schema, grants, RLS, idempotency and approval gates
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/postgres/security-verification.sql
