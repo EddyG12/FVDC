@@ -62,3 +62,31 @@ test("assembly refuses audio and images from an older script version", async () 
   assert.equal(state.storageCalls(), 0);
   assert.equal(state.persistenceCalls(), 0);
 });
+
+
+test("assembly retry reuses the already persisted exact MP4 output", async () => {
+  const repository = {
+    getApprovedScript: async () => ({
+      run_id: task.run_id,
+      content_version: "approved-v4",
+      content: "Script content",
+    }),
+    getVideoOutput: async () => ({
+      id: "persisted-video",
+      source_script_version: "approved-v4",
+      content_version: "b".repeat(64),
+      duration_seconds: "10.000",
+      file_size_bytes: 2048,
+    }),
+    getAssemblyInputs: async () => { throw new Error("must not render again"); },
+  } as unknown as WorkerRepository;
+  const storage = {
+    download: async () => { throw new Error("must not download again"); },
+    upload: async () => { throw new Error("must not upload again"); },
+  } as never;
+  const handler = createAssemblyHandler(repository, storage);
+  const result = await handler({ task, signal: new AbortController().signal });
+  assert.equal(result?.videoOutputId, "persisted-video");
+  assert.equal(result?.contentVersion, "b".repeat(64));
+  assert.equal(result?.reused, true);
+});
