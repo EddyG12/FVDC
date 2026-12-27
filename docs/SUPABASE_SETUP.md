@@ -23,7 +23,7 @@ The latest read-only inspection reported:
 
 - The project is active and healthy.
 - The migration ledger contains two baseline entries named profiles_and_projects and workflow_orchestrator.
-- The repository's later migrations 20261227000400 through 20261227000800 are not recorded in the live migration ledger.
+- The repository's later migrations 20261227172900 through 20261227173300 are not recorded in the live migration ledger.
 - The live database contains workflow tables and baseline workflow/worker functions.
 - The live database does not currently contain workflow_script_outputs, ai_usage_records, or ai_usage_alerts.
 - The live database does not currently expose fvdc_request_script_revision or fvdc_worker_record_ai_usage.
