@@ -22,11 +22,14 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
     throw new Error("FVDC_WORKER_DATABASE_URL is required when the worker is enabled.");
   }
 
+  const leaseSeconds = positiveInteger(env.FVDC_WORKER_LEASE_SECONDS, 60, 3_600);
+  if (leaseSeconds < 15) throw new Error("FVDC_WORKER_LEASE_SECONDS must be between 15 and 3600.");
+
   return {
     databaseUrl,
     workerId: env.FVDC_WORKER_ID?.trim() || crypto.randomUUID(),
     pollIntervalMs: positiveInteger(env.FVDC_WORKER_POLL_INTERVAL_MS, 2_000, 60_000),
-    leaseSeconds: positiveInteger(env.FVDC_WORKER_LEASE_SECONDS, 60, 3_600),
+    leaseSeconds,
     concurrency: positiveInteger(env.FVDC_WORKER_CONCURRENCY, 2, 16),
     enabled: env.FVDC_WORKER_ENABLED === "true",
   };
