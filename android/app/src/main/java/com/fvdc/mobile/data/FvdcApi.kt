@@ -36,6 +36,18 @@ class FvdcApi(
         }
     }
 
+    suspend fun scriptOutput(runId: String): ScriptOutput? = withContext(Dispatchers.IO) {
+        val item = getData("/workflow-runs/$runId/script") as? JSONObject ?: return@withContext null
+        if (item.isNull("id")) return@withContext null
+        ScriptOutput(
+            item.optString("id"),
+            item.optString("content"),
+            item.optString("content_version"),
+            item.optString("provider"),
+            item.optString("model"),
+        )
+    }
+
     suspend fun createWorkflow(
         projectId: String,
         idempotencyKey: String,
@@ -64,7 +76,7 @@ class FvdcApi(
     private suspend fun getData(path: String): Any = execute(path, "GET", null)
     private suspend fun postData(path: String, body: JSONObject): Any = execute(path, "POST", body)
 
-    private suspend fun execute(path: String, method: String, body: JSONObject?): Any {
+    private fun execute(path: String, method: String, body: JSONObject?): Any {
         check(config.apiBaseUrl.startsWith("https://")) { "Configura una URL HTTPS para la API de FVDC." }
         val firstToken = auth.currentTokens()?.accessToken
             ?: throw IOException("La sesión ha caducado. Inicia sesión nuevamente.")
