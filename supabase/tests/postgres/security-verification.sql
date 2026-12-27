@@ -125,11 +125,13 @@ begin
   perform public.fvdc_submit_workflow_approval(
     v_run_id, 'script', 'script-v2', 'approved', null
   );
+  update public.workflow_runs set status = 'waiting_approval' where id = v_run_id;
   perform public.fvdc_submit_workflow_approval(
     v_run_id, 'final_video', 'video-v2', 'approved', null
   );
 
   -- A later rejection of that video must block publication.
+  update public.workflow_runs set status = 'waiting_approval' where id = v_run_id;
   perform public.fvdc_submit_workflow_approval(
     v_run_id, 'final_video', 'video-v2', 'rejected', null
   );
@@ -149,6 +151,7 @@ begin
   perform public.fvdc_submit_workflow_approval(
     v_run_id, 'script', 'script-v3', 'approved', null
   );
+  update public.workflow_runs set status = 'completed' where id = v_run_id;
   begin
     perform public.fvdc_submit_workflow_approval(
       v_run_id, 'publication', 'video-v3', 'approved', 'test-destination'
