@@ -4,62 +4,69 @@
 
 This runbook applies only to the dedicated FVDC Supabase project. Keep FVDC isolated from GEDDY: never reuse GEDDY's Supabase organization, project, database, storage, users, credentials, deployments, or secrets.
 
-The live FVDC project is reachable and reports ACTIVE_HEALTHY. This status confirms project availability; it does not prove that its schema matches the latest repository migrations.
+The live FVDC project has reported `ACTIVE_HEALTHY`. This confirms project availability; it does not prove that its schema matches the latest repository migrations.
 
 ## Credential boundary
 
 The API uses:
 
-- SUPABASE_URL: the HTTPS URL of the dedicated FVDC project.
-- SUPABASE_PUBLISHABLE_KEY: the publishable key for that project.
+- `SUPABASE_URL`: the HTTPS URL of the dedicated FVDC project.
+- `SUPABASE_PUBLISHABLE_KEY`: the publishable key for that project.
 
 The API verifies the user's bearer token and forwards that user's token for Data API requests. PostgreSQL Row Level Security is the ownership boundary.
 
-Never put a Supabase secret/service-role key, database password, or other privileged credential in Android, a browser client, source control, .env.example, issue comments, or logs. Keep provider credentials in an approved server-side secret manager only.
+Never put a Supabase secret/service-role key, database password, or other privileged credential in Android, a browser client, source control, `.env.example`, issue comments, or logs. Keep provider credentials in an approved server-side secret manager only.
 
-## Current live-state findings
+## Current live-state snapshot
 
-The latest read-only inspection reported:
+Read-only inspection on 2026-12-27 found:
 
 - The project is active and healthy.
-- The migration ledger contains two baseline entries named profiles_and_projects and workflow_orchestrator.
-- The repository's later migrations 20261227172900 through 20261227173300 are not recorded in the live migration ledger.
-- The live database contains workflow tables and baseline workflow/worker functions.
-- The live database does not currently contain workflow_script_outputs, ai_usage_records, or ai_usage_alerts.
-- The live database does not currently expose fvdc_request_script_revision or fvdc_worker_record_ai_usage.
+- The migration ledger contains exactly two entries: `20261227171841_profiles_and_projects` and `20261227172822_workflow_orchestrator`.
+- The repository contains nine migration files in total. Seven later migrations, from `20261227172900` through `20261227173500`, are not recorded in the live migration ledger.
+- Existing public tables include profiles, projects, workflows, workflow_runs, workflow_tasks, workflow_events, workflow_approvals, and workflow_idempotency. Their RLS is enabled.
+- The live database does not currently contain `workflow_script_outputs`, `ai_usage_records`, or `ai_usage_alerts`.
+- The live database does not currently expose `fvdc_request_script_revision`, `fvdc_worker_record_ai_usage`, or the script-output Worker RPCs.
+- The `fvdc_worker` role exists with login disabled. Do not enable login or create a database credential as part of migration reconciliation.
+- The existing `workflow_approval_sync_run` trigger calls `fvdc_sync_run_after_approval()`. In this snapshot, direct EXECUTE is still available to `anon` and `authenticated`; migration `20261227173400` is intended to revoke those direct RPC permissions without removing the trigger.
+- Existing data was present: 2 projects, 1 workflow run, 2 workflow tasks, and 0 approval records.
 
-The migration ledger and schema must be reconciled with the actual SQL definitions before any migration is applied. Do not infer that a migration is safe to re-run merely because it uses IF NOT EXISTS: functions, triggers, policies, grants, and constraints can still differ.
+This is a point-in-time inventory, not a guarantee that the live state has not changed since the inspection. Re-run the read-only diagnostics immediately before any production operation.
 
-## Migration dependency order in the repository
+The migration ledger and schema must be reconciled with the actual SQL definitions before any migration is applied. Do not infer that a migration is safe to re-run merely because it uses `IF NOT EXISTS`: functions, triggers, policies, grants, and constraints can still differ.
 
-The relevant migration files are:
+## Complete migration inventory and dependency order
 
-1. 20261227171841_profiles_and_projects.sql
-2. 20261227172822_workflow_orchestrator.sql
-3. 20261227172900_workflow_brief.sql
-4. 20261227173000_ai_usage_monitoring.sql
-5. 20261227173100_ai_usage_monitoring_concurrency.sql
-6. 20261227173200_script_generation_and_approval_gate.sql
-7. 20261227173300_script_revision_lifecycle.sql
+The nine repository migration files are:
 
-The later dependencies are important:
+1. `20261227171841_profiles_and_projects.sql` — identity and project foundation.
+2. `20261227172822_workflow_orchestrator.sql` — workflow, run, task, event, approval, idempotency, and Worker lifecycle foundation.
+3. `20261227172900_workflow_brief.sql` — adds a brief-aware overload of workflow creation while retaining the existing three-argument RPC.
+4. `20261227173000_ai_usage_monitoring.sql` — adds AI usage and alert tables plus the Worker usage-recording RPC.
+5. `20261227173100_ai_usage_monitoring_concurrency.sql` — hardens AI usage validation and serializes per-owner monthly threshold accounting.
+6. `20261227173200_script_generation_and_approval_gate.sql` — adds immutable script outputs, Worker script-output RPCs, and script approval validation.
+7. `20261227173300_script_revision_lifecycle.sql` — adds version-aware approvals and the script revision lifecycle.
+8. `20261227173400_restrict_approval_trigger_rpc.sql` — revokes direct API-role EXECUTE privileges on the trigger-only `fvdc_sync_run_after_approval()` function.
+9. `20261227173500_restrict_script_trigger_rpcs.sql` — revokes direct API-role EXECUTE privileges on the script approval trigger functions.
 
-- Migration 004 adds the brief-aware workflow creation overload and relies on the existing workflow schema and RPC.
-- Migration 005 adds AI usage tables and the worker usage-recording function.
-- Migration 006 hardens the usage-recording function introduced in 005.
-- Migration 007 adds immutable script outputs and depends on the usage tables/function from 005/006.
-- Migration 008 adds the script-revision lifecycle and depends on the script-output schema and approval gate from 007.
+Dependencies and safety notes:
 
-Do not apply 008 by itself. Do not run this chain against the live database until the baseline and drift have been reconciled and the exact plan has been separately approved.
+- Migration 3 depends on the workflow schema and the existing three-argument workflow creation function from migration 2.
+- Migration 4 depends on the workflow task/run schema and the `fvdc_worker` role created by migration 2.
+- Migration 5 replaces the usage-recording function introduced by migration 4; it is forward-only and should not be substituted with the older definition.
+- Migration 6 depends on the usage tables and function from migrations 4 and 5.
+- Migration 7 depends on the script output table and approval gate introduced by migration 6.
+- Migrations 8 and 9 depend on trigger functions created by earlier migrations. Revoking direct EXECUTE does not remove or disable an already-installed trigger.
+- Apply only a fully reconciled chain in timestamp order. Do not apply a later migration by itself or mark a migration as applied without verifying that its exact effects are already present.
 
 ## Safe reconciliation procedure
 
 1. Confirm the Supabase project reference and environment before inspecting anything.
-2. Run the read-only inventory in supabase/diagnostics/live_schema_audit.sql.
-3. Compare the migration ledger, tables, functions, triggers, RLS policies, and grants with the repository SQL.
-4. Reproduce the full migration chain in the disposable PostgreSQL CI service.
-5. Investigate any pre-existing objects that differ from migration output; prepare forward-only corrective migrations where necessary.
-6. Review the exact SQL diff and rollback/recovery approach.
+2. Run the read-only inventory in `supabase/diagnostics/live_schema_audit.sql`.
+3. Compare the migration ledger, tables, columns, constraints, indexes, functions, triggers, RLS policies, and grants with the repository SQL.
+4. Reproduce all nine migrations in the disposable PostgreSQL CI service.
+5. Investigate pre-existing objects that differ from migration output; prepare forward-only corrective migrations only where necessary.
+6. Review the exact SQL diff, lock/transaction implications, and recovery approach.
 7. Obtain separate explicit authorization before applying any named migration or corrective SQL to the live project.
 8. After an approved application, repeat the read-only audit and run authenticated owner-isolation and workflow lifecycle checks.
 
@@ -70,3 +77,4 @@ Do not apply 008 by itself. Do not run this chain against the live database unti
 - Do not delete, truncate, recreate, or reset existing user/project/workflow data.
 - Preserve script versions and approval history.
 - A successful disposable PostgreSQL CI run is not proof of live Supabase compatibility.
+- Keep Edge Function deployment, Worker activation, provider configuration, and production migrations as separately authorized operations.
