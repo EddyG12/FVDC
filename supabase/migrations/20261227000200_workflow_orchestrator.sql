@@ -62,6 +62,9 @@ create table if not exists public.workflow_approvals (
   check (approval_type <> 'publication' or destination is not null)
 );
 
+alter table public.workflow_approvals
+  add column if not exists source_script_version text;
+
 create table if not exists public.workflow_idempotency (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
