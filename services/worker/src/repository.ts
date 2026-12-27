@@ -1,7 +1,7 @@
 import type { Pool } from "pg";
 import type { GeneratedScript } from "./providers.js";
 import type { SynthesizedAudio } from "./audio-synthesizer.js";
-import type { AiUsageInput, AiUsageResult, ApprovedScriptRecord, AssemblyInputs, AssemblyVoiceRecord, AssemblyVisualRecord, ClaimedTask, ScriptOutputRecord, VoiceOutputRecord, VisualOutputRecord } from "./types.js";
+import type { AiUsageInput, AiUsageResult, ApprovedScriptRecord, AssemblyInputs, AssemblyVoiceRecord, AssemblyVisualRecord, ClaimedTask, ScriptOutputRecord, VideoOutputRecord, VoiceOutputRecord, VisualOutputRecord } from "./types.js";
 
 interface ClaimRow {
   task_id: string;
@@ -124,6 +124,16 @@ export class WorkerRepository {
     const audio = voice.rows[0];
     if (!audio || visuals.rows.length === 0) return null;
     return { voice: audio, visuals: visuals.rows };
+  }
+
+  async getVideoOutput(taskId: string): Promise<VideoOutputRecord | null> {
+    const result = await this.pool.query<VideoOutputRecord>(
+      `select id, task_id, run_id, owner_id, source_script_version, content_version,
+              file_name, file_size_bytes, duration_seconds
+       from public.workflow_video_outputs where task_id = $1 limit 1`,
+      [taskId],
+    );
+    return result.rows[0] ?? null;
   }
 
   async saveVideoOutput(
