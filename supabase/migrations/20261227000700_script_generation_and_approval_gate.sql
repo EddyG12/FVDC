@@ -1,7 +1,7 @@
 -- Persist immutable script versions, expose owner-scoped reads, and advance only after explicit human decisions.
 create table if not exists public.workflow_script_outputs (
   id uuid primary key default gen_random_uuid(),
-  task_id uuid not null unique references public.workflow_tasks(id) on delete cascade,
+  task_id uuid not null references public.workflow_tasks(id) on delete cascade,
   run_id uuid not null references public.workflow_runs(id) on delete cascade,
   owner_id uuid not null references auth.users(id) on delete cascade,
   content text not null check (char_length(content) between 50 and 30000),
@@ -11,7 +11,8 @@ create table if not exists public.workflow_script_outputs (
   input_tokens bigint not null check (input_tokens >= 0),
   output_tokens bigint not null check (output_tokens >= 0),
   estimated_cost_usd numeric(18, 8) not null check (estimated_cost_usd >= 0),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  unique (task_id, content_version)
 );
 
 create index if not exists workflow_script_outputs_run_created_idx
@@ -34,7 +35,8 @@ begin
     and not pg_catalog.pg_has_role(session_user, 'fvdc_worker', 'member') then
     raise exception 'worker_role_required' using errcode = '42501';
   end if;
-  select * into v_output from public.workflow_script_outputs where task_id = p_task_id;
+  select * into v_output from public.workflow_script_outputs
+  where task_id = p_task_id order by created_at desc limit 1;
   if not found then return null; end if;
   return to_jsonb(v_output);
 end;
@@ -89,17 +91,19 @@ begin
   ) values (
     v_task.id, v_task.run_id, v_task.owner_id, trim(p_content), p_content_version,
     p_provider, p_model, p_input_tokens, p_output_tokens, p_estimated_cost_usd
-  ) on conflict (task_id) do nothing;
+  ) on conflict (task_id, content_version) do nothing;
   get diagnostics v_inserted = row_count;
 
   if v_inserted = 1 then
     perform public.fvdc_worker_record_ai_usage(
-      v_task.id, 'script-generation-v1', p_provider, p_model, 'script_generation',
-      p_input_tokens, p_output_tokens, p_estimated_cost_usd, p_alert_thresholds_usd
+      v_task.id, 'script-generation-' || p_content_version, p_provider, p_model,
+      'script_generation', p_input_tokens, p_output_tokens, p_estimated_cost_usd,
+      p_alert_thresholds_usd
     );
   end if;
 
-  select * into v_output from public.workflow_script_outputs where task_id = v_task.id;
+  select * into v_output from public.workflow_script_outputs
+  where task_id = v_task.id and content_version = p_content_version;
   return to_jsonb(v_output);
 end;
 $$;
@@ -109,12 +113,36 @@ grant execute on function public.fvdc_worker_get_script_output(uuid) to fvdc_wor
 revoke all on function public.fvdc_worker_save_script_output(uuid, uuid, text, text, text, text, bigint, bigint, numeric, numeric[]) from public, anon, authenticated;
 grant execute on function public.fvdc_worker_save_script_output(uuid, uuid, text, text, text, text, bigint, bigint, numeric, numeric[]) to fvdc_worker;
 
+create or replace function public.fvdc_validate_script_approval_version()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if new.approval_type = 'script' and not exists (
+    select 1 from public.workflow_script_outputs o
+    where o.run_id = new.run_id and o.owner_id = new.owner_id
+      and o.content_version = new.content_version
+  ) then
+    raise exception 'script_version_not_found' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists workflow_script_approval_version on public.workflow_approvals;
+create trigger workflow_script_approval_version
+  before insert on public.workflow_approvals
+  for each row execute function public.fvdc_validate_script_approval_version();
+
 create or replace function public.fvdc_advance_workflow_after_approval()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare v_remaining boolean;
 begin
   if new.approval_type not in ('script', 'final_video') then return new; end if;
   if new.decision = 'rejected' then
@@ -126,7 +154,13 @@ begin
       values (new.run_id, new.owner_id, 'workflow.approval_rejected',
         pg_catalog.jsonb_build_object('approval_type', new.approval_type, 'content_version', new.content_version));
   elsif new.decision = 'approved' then
-    update public.workflow_runs set status = 'queued' where id = new.run_id and owner_id = new.owner_id;
+    select exists (
+      select 1 from public.workflow_tasks
+      where run_id = new.run_id and status in ('pending', 'retrying', 'running')
+    ) into v_remaining;
+    update public.workflow_runs
+      set status = case when v_remaining then 'queued' else 'completed' end
+      where id = new.run_id and owner_id = new.owner_id;
     insert into public.workflow_events(run_id, owner_id, event_type, payload)
       values (new.run_id, new.owner_id, 'workflow.approval_accepted',
         pg_catalog.jsonb_build_object('approval_type', new.approval_type, 'content_version', new.content_version));
