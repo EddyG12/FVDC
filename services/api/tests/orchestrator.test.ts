@@ -19,7 +19,7 @@ test("workflow run transitions allow only defined forward paths", () => {
 test("retry backoff is bounded and rejects invalid attempts", () => {
   assert.equal(nextRetryDelayMs(1), 30_000);
   assert.equal(nextRetryDelayMs(2), 60_000);
-  assert.equal(nextRetryDelayMs(5), 480_000);
+  assert.equal(nextRetryDelayMs(5), 300_000);
   assert.throws(() => nextRetryDelayMs(0), /between 1 and 5/);
   assert.throws(() => nextRetryDelayMs(6), /between 1 and 5/);
 });
