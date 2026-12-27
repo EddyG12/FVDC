@@ -9,13 +9,14 @@ export function retryDelaySeconds(attempt: number): number {
 }
 
 function errorCode(error: unknown): string {
-  if (error instanceof Error) return error.name + ": " + error.message;
+  if (error instanceof Error) return error.name;
   return "UnknownTaskError";
 }
 
 export class WorkerRuntime {
   private stopping = false;
   private readonly active = new Set<Promise<void>>();
+  private readonly controllers = new Set<AbortController>();
 
   constructor(
     private readonly repository: WorkerRepository,
@@ -26,6 +27,7 @@ export class WorkerRuntime {
 
   stop(): void {
     this.stopping = true;
+    for (const controller of this.controllers) controller.abort();
   }
 
   async run(): Promise<void> {
@@ -62,7 +64,8 @@ export class WorkerRuntime {
       );
       if (!task) return;
 
-      const execution = this.execute(task).finally(() => this.active.delete(execution));
+      let execution: Promise<void>;
+      execution = this.execute(task).finally(() => this.active.delete(execution));
       this.active.add(execution);
     }
   }
@@ -72,6 +75,7 @@ export class WorkerRuntime {
     if (!handler) return;
 
     const controller = new AbortController();
+    this.controllers.add(controller);
     const heartbeat = this.startHeartbeat(task, controller);
     try {
       const result = await handler({ task, signal: controller.signal });
@@ -90,6 +94,7 @@ export class WorkerRuntime {
       this.logger.error("Task execution failed.", { taskId: task.task_id, recorded, error: errorCode(error) });
     } finally {
       clearInterval(heartbeat);
+      this.controllers.delete(controller);
     }
   }
 
