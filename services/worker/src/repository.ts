@@ -104,22 +104,22 @@ export class WorkerRepository {
     return saved;
   }
 
-  async getAssemblyInputs(runId: string): Promise<AssemblyInputs | null> {
+  async getAssemblyInputs(runId: string, sourceScriptVersion: string): Promise<AssemblyInputs | null> {
     const voice = await this.pool.query<AssemblyVoiceRecord>(
       `select v.source_script_version, v.duration_seconds, v.audio_bytes
        from public.workflow_voice_outputs v
        join public.workflow_tasks t on t.id = v.task_id
-       where v.run_id = $1 and t.task_type = 'voice'
+       where v.run_id = $1 and v.source_script_version = $2 and t.task_type = 'voice'
        order by t.position desc limit 1`,
-      [runId],
+      [runId, sourceScriptVersion],
     );
     const visuals = await this.pool.query<AssemblyVisualRecord>(
       `select v.source_script_version, v.heading, v.storage_path
        from public.workflow_visual_outputs v
        join public.workflow_tasks t on t.id = v.task_id
-       where v.run_id = $1 and t.task_type = 'visuals'
+       where v.run_id = $1 and v.source_script_version = $2 and t.task_type = 'visuals'
        order by v.scene_number`,
-      [runId],
+      [runId, sourceScriptVersion],
     );
     const audio = voice.rows[0];
     if (!audio || visuals.rows.length === 0) return null;
