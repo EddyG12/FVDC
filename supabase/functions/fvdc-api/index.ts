@@ -86,6 +86,7 @@ async function route(
   config: RuntimeConfig,
   accessToken: string,
   fetcher: Fetcher,
+  userId: string,
 ): Promise<Response> {
   const url = new URL(request.url);
   const prefix = "/functions/v1/fvdc-api";
