@@ -1,0 +1,68 @@
+import type { Pool } from "pg";
+import type { ClaimedTask } from "./types.js";
+
+interface ClaimRow {
+  task_id: string;
+  run_id: string;
+  task_type: string;
+  position: number;
+  attempt_count: number;
+  max_attempts: number;
+  lease_token: string;
+  payload: Record<string, unknown>;
+}
+
+export class WorkerRepository {
+  constructor(private readonly pool: Pool) {}
+
+  async claim(workerId: string, supportedTypes: string[], leaseSeconds: number): Promise<ClaimedTask | null> {
+    if (supportedTypes.length === 0) return null;
+    const result = await this.pool.query<ClaimRow>(
+      "select * from public.fvdc_worker_claim($1, $2::text[], $3)",
+      [workerId, supportedTypes, leaseSeconds],
+    );
+    const row = result.rows[0];
+    return row ? {
+      task_id: row.task_id,
+      run_id: row.run_id,
+      task_type: row.task_type,
+      position: row.position,
+      attempt_count: row.attempt_count,
+      max_attempts: row.max_attempts,
+      lease_token: row.lease_token,
+      payload: row.payload ?? {},
+    } : null;
+  }
+
+  async heartbeat(task: ClaimedTask, workerId: string, leaseSeconds: number): Promise<boolean> {
+    const result = await this.pool.query<{ renewed: boolean }>(
+      "select public.fvdc_worker_heartbeat($1, $2, $3, $4) as renewed",
+      [task.task_id, workerId, task.lease_token, leaseSeconds],
+    );
+    return result.rows[0]?.renewed === true;
+  }
+
+  async complete(task: ClaimedTask, workerId: string, result: Record<string, unknown>): Promise<boolean> {
+    const response = await this.pool.query<{ completed: boolean }>(
+      "select public.fvdc_worker_complete($1, $2, $3, $4::jsonb) as completed",
+      [task.task_id, workerId, task.lease_token, JSON.stringify(result)],
+    );
+    return response.rows[0]?.completed === true;
+  }
+
+  async fail(task: ClaimedTask, workerId: string, errorCode: string, retryDelaySeconds: number): Promise<boolean> {
+    const response = await this.pool.query<{ recorded: boolean }>(
+      "select public.fvdc_worker_fail($1, $2, $3, $4, $5) as recorded",
+      [task.task_id, workerId, task.lease_token, errorCode.slice(0, 500), retryDelaySeconds],
+    );
+    return response.rows[0]?.recorded === true;
+  }
+
+  async recoverExpired(limit: number): Promise<number> {
+    const response = await this.pool.query<{ recovered: number }>(
+      "select public.fvdc_worker_recover_expired($1) as recovered",
+      [limit],
+    );
+    return Number(response.rows[0]?.recovered ?? 0);
+  }
+}
