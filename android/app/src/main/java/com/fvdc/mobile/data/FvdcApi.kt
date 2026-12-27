@@ -85,8 +85,9 @@ class FvdcApi(
             val sceneNumber = item.optInt("scene_number")
             if (sceneNumber !in 1..8) throw IOException("La referencia de escena visual no es válida.")
             val imageBytes = getBytes("/workflow-runs/$runId/visuals/$sceneNumber/image")
+            val pngSignature = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
             if (imageBytes.size < 24 || imageBytes.size > 5 * 1024 * 1024 ||
-                imageBytes.take(8) != listOf(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) {
+                !imageBytes.copyOfRange(0, 8).contentEquals(pngSignature)) {
                 throw IOException("La imagen de escena recibida no es válida.")
             }
             VisualOutput(
