@@ -389,8 +389,8 @@ begin
         and previous.status <> 'completed'
     )
   order by t.available_at, t.created_at, t.position
-  for update of t skip locked
-  limit 1;
+  limit 1
+  for update of t skip locked;
 
   if not found then return; end if;
 
@@ -557,7 +557,9 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_count integer;
+  v_task record;
+  v_task_status text;
+  v_count integer := 0;
 begin
   if session_user <> 'postgres'
     and not pg_catalog.pg_has_role(session_user, 'fvdc_worker', 'member') then
@@ -567,44 +569,38 @@ begin
     raise exception 'invalid_recovery_limit' using errcode = '22023';
   end if;
 
-  with expired as (
+  for v_task in
     select t.id, t.run_id, t.owner_id, t.attempt_count, t.max_attempts
     from public.workflow_tasks t
     where t.status = 'running' and t.locked_until <= pg_catalog.clock_timestamp()
     order by t.locked_until
-    for update skip locked
     limit p_limit
-  ), updated as (
-    update public.workflow_tasks t
-    set status = case when e.attempt_count < e.max_attempts then 'retrying' else 'failed' end,
-        available_at = case when e.attempt_count < e.max_attempts
-          then pg_catalog.clock_timestamp() else t.available_at end,
+    for update of t skip locked
+  loop
+    v_task_status := case when v_task.attempt_count < v_task.max_attempts
+      then 'retrying' else 'failed' end;
+
+    update public.workflow_tasks
+    set status = v_task_status,
+        available_at = case when v_task_status = 'retrying'
+          then pg_catalog.clock_timestamp() else available_at end,
         last_error = 'Worker lease expired; task recovered.',
         locked_until = null, worker_id = null, lease_token = null,
         last_heartbeat_at = null
-    from expired e
-    where t.id = e.id
-    returning t.id, t.run_id, t.owner_id, t.status
-  )
-  select count(*)::integer into v_count from updated;
+    where id = v_task.id;
 
-  update public.workflow_runs r
-  set status = case when exists (
-    select 1 from public.workflow_tasks t
-    where t.run_id = r.id and t.status = 'failed'
-  ) then 'failed' else 'queued' end
-  where r.id in (
-    select distinct t.run_id from public.workflow_tasks t
-    where t.last_error = 'Worker lease expired; task recovered.'
-      and t.updated_at >= pg_catalog.clock_timestamp() - interval '1 minute'
-  );
+    update public.workflow_runs r
+    set status = case when exists (
+      select 1 from public.workflow_tasks t
+      where t.run_id = r.id and t.status = 'failed'
+    ) then 'failed' else 'queued' end
+    where r.id = v_task.run_id;
 
-  insert into public.workflow_events(run_id, owner_id, event_type, payload)
-  select t.run_id, t.owner_id, 'task.lease_expired',
-    pg_catalog.jsonb_build_object('task_id', t.id, 'task_status', t.status)
-  from public.workflow_tasks t
-  where t.last_error = 'Worker lease expired; task recovered.'
-    and t.updated_at >= pg_catalog.clock_timestamp() - interval '1 minute';
+    insert into public.workflow_events(run_id, owner_id, event_type, payload)
+    values (v_task.run_id, v_task.owner_id, 'task.lease_expired',
+      pg_catalog.jsonb_build_object('task_id', v_task.id, 'task_status', v_task_status));
+    v_count := v_count + 1;
+  end loop;
 
   return v_count;
 end;
