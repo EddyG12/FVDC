@@ -44,9 +44,9 @@ This roadmap describes intended work. A stage is complete only after its impleme
 - Human review and revision loops.
 
 ## Stage 6 — Clients
-- Build responsive web application.
-- Build Android application.
-- Add project status, previews, notifications, and approval screens.
+- [ ] Build responsive web application.
+- [ ] Complete Android application, device testing, and release readiness.
+- [ ] Add project status, previews, notifications, and approval screens.
 
 ## Stage 7 — Publishing and analytics
 - Add platform integrations only after permissions and terms are reviewed.
@@ -67,6 +67,8 @@ This roadmap describes intended work. A stage is complete only after its impleme
 - Approval RPC enforces latest-decision semantics and links final-video approval to its source script version; regression assertions pass in disposable PostgreSQL.
 - API typecheck, unit/HTTP tests, and build passed in PR CI and post-merge CI.
 - Live Supabase migration, authentication, persistence, RPC, approval, idempotency, and cross-user RLS behavior have not yet been demonstrated.
-- A persistent Worker foundation exists, but it is disabled by default and has no production handlers or hosting. AI/media providers, social integration, web client, Android client, and deployment are not implemented.
+- A persistent Worker foundation exists, but it is disabled by default and has no production handlers or hosting.
+- The initial native Android client is being implemented in the Level 11 feature branch. It uses Kotlin, Jetpack Compose, Supabase Auth HTTP endpoints, Android Keystore-backed session storage, and the existing FVDC API contracts. Android CI and device verification are pending.
+- AI/media providers, social integration, web client, and production deployment are not implemented.
 - A reproducible npm lockfile and GitHub branch-protection administration remain outstanding.
 - Detailed Level 9 closeout: `docs/LEVEL-9-CLOSEOUT.md`.
