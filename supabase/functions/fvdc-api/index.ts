@@ -11,7 +11,12 @@ interface RuntimeConfig {
   publishableKey: string;
 }
 
-const CORS_HEADERS = {\n  "access-control-allow-origin": "*",\n  "access-control-allow-headers": "authorization, apikey, content-type, x-client-info",\n  "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",\n};\n\nfunction json(data: unknown, status = 200, extraHeaders: HeadersInit = {}): Response {
+const CORS_HEADERS = {
+  "access-control-allow-origin": "*",
+  "access-control-allow-headers": "authorization, apikey, content-type, x-client-info",
+  "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
+};
+function json(data: unknown, status = 200, extraHeaders: HeadersInit = {}): Response {
   return new Response(status === 204 ? null : JSON.stringify(data), {
     status,
     headers: { "content-type": "application/json; charset=utf-8", ...CORS_HEADERS, ...extraHeaders },
