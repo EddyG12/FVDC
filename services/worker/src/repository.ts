@@ -74,8 +74,9 @@ export class WorkerRepository {
        from public.workflow_tasks t
        join public.workflow_runs r on r.id = t.run_id and r.owner_id = t.owner_id
        where t.id = $1 and t.run_id = $7 and t.task_type = 'voice'
+         and t.status = 'running' and t.lease_token = $8
        returning id, source_script_version, content_type, file_name, duration_seconds`,
-      [task.task_id, sourceScriptVersion, audio.contentType, audio.fileName, audio.durationSeconds, audio.bytes, task.run_id],
+      [task.task_id, sourceScriptVersion, audio.contentType, audio.fileName, audio.durationSeconds, audio.bytes, task.run_id, task.lease_token],
     );
     const saved = result.rows[0] as Pick<VoiceOutputRecord, "id" | "source_script_version" | "content_type" | "file_name" | "duration_seconds"> | undefined;
     if (!saved) throw new Error("voice_output_persistence_failed");
