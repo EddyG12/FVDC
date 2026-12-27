@@ -12,6 +12,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import java.net.UnknownHostException
 
 class AuthRepositoryTest {
     private val config = ClientConfig(
@@ -28,6 +29,28 @@ class AuthRepositoryTest {
         repository.signIn("person@example.test", "password")
 
         assertEquals(SessionTokens("access", "refresh"), storage.read())
+    }
+
+    @Test
+    fun signInSendsPublishableKeyInApikeyHeader() = runBlocking {
+        var apiKeyHeader: String? = null
+        var requestedUrl = ""
+        val client = OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                apiKeyHeader = chain.request().header("apikey")
+                requestedUrl = chain.request().url.toString()
+                successfulResponse(chain, """{"access_token":"access","refresh_token":"refresh"}""")
+            }
+            .build()
+        val repository = AuthRepository(config, FakeSessionTokenStorage(), client)
+
+        repository.signIn("person@example.test", "password")
+
+        assertEquals(config.publishableKey, apiKeyHeader)
+        assertEquals(
+            "https://project.supabase.co/auth/v1/token?grant_type=password",
+            requestedUrl,
+        )
     }
 
     @Test
@@ -87,6 +110,21 @@ class AuthRepositoryTest {
         val error = runCatching { repository.signIn("person@example.test", "password") }.exceptionOrNull()
 
         assertTrue(error?.message.orEmpty().startsWith("No se pudo conectar con Supabase."))
+    }
+
+    @Test
+    fun dnsFailureHasSpecificDiagnostic() = runBlocking {
+        val client = OkHttpClient.Builder()
+            .addInterceptor { throw UnknownHostException("host unavailable") }
+            .build()
+        val repository = AuthRepository(config, FakeSessionTokenStorage(), client)
+
+        val error = runCatching { repository.signIn("person@example.test", "password") }.exceptionOrNull()
+
+        assertEquals(
+            "No se pudo resolver la dirección de Supabase. Comprueba el DNS o la conexión del teléfono.",
+            error?.message,
+        )
     }
 
     private fun repository(storage: SessionTokenStorage, status: Int, body: String): AuthRepository {
