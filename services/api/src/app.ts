@@ -1,3 +1,4 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
 import Fastify, { type FastifyInstance } from "fastify";
 import { loadConfig, type AppConfig } from "./config/env.js";
 import { registerAuthContext } from "./plugins/auth.js";
@@ -19,4 +20,14 @@ export function buildApp(config: AppConfig = loadConfig()): FastifyInstance {
   void registerWorkflowRoutes(app, config);
 
   return app;
+}
+
+const app = buildApp();
+
+export default async function handler(
+  request: IncomingMessage,
+  response: ServerResponse,
+): Promise<void> {
+  await app.ready();
+  app.server.emit("request", request, response);
 }

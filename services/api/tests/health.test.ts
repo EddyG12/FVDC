@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildApp } from "../src/app.js";
+import vercelHandler, { buildApp } from "../src/app.js";
 import { loadConfig } from "../src/config/env.js";
 
-test("GET /health returns service status", async () => {
+test("default export is a Vercel-compatible HTTP handler", () => {
+  assert.equal(typeof vercelHandler, "function");
+});
+
+test("GET /health returns service status from a separately built app", async () => {
   const app = buildApp();
 
   try {
