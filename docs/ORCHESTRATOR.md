@@ -4,7 +4,7 @@
 
 - Authenticated API endpoints to create and list workflow runs.
 - Workflow creation delegates to one PostgreSQL RPC transaction so the workflow, run, ordered tasks, audit event, and idempotency record are committed together.
-- Supported initial stages: `script`, `voice`, `visuals`, and `assembly`.
+- Every new production uses the canonical ordered stages: `script`, `voice`, `visuals`, and `assembly`. The database wrapper rejects partial or reordered pipelines.
 - Idempotency is scoped to the authenticated owner. Reusing a key with a different project or stage list is rejected.
 - Run-state transition rules and bounded retry-delay calculation are isolated in a domain module.
 - Human approval records are separate for `script`, `final_video`, and `publication`.
@@ -15,6 +15,7 @@
 ## API
 
 - `GET /workflows`: list workflow runs visible to the authenticated user.
+- `GET /workflow-runs/:id/status`: return the owner-scoped run, ordered tasks, recent audit events, and approval decisions for live progress display.
 - `POST /workflows`: create a run. Required fields: `project_id`, `idempotency_key` (8–160 chars), `stages`, and `brief` (10–5000 non-whitespace characters). The brief is stored in the first script task payload; the brief participates in the idempotency identity.
 - `POST /workflow-runs/:id/approvals`: record a decision for `script`, `final_video`, or `publication`, tied to `content_version`. Publication requires `destination`.
 
@@ -35,7 +36,7 @@ These results validate the migration and assertions in the disposable test datab
 
 - The migrations are source code in the repository and have **not** been applied to the Supabase project.
 - No live database, RLS, authentication, idempotency, or RPC behavior has been verified against Supabase.
-- A persistent worker, safe task claiming/leases, task execution, retry scheduling, cancellation endpoints, and automatic state advancement are not implemented.
+- A persistent worker, safe task claiming/leases, task execution, retry scheduling, and automatic state advancement are implemented in source. Cancellation endpoints, operational deployment, and end-to-end production validation remain pending.
 - A future worker/control-plane transition must set `waiting_approval` only after producing and freezing the corresponding content version.
 - No AI/media provider, queue, storage bucket, external service, or social publishing integration is connected.
 - Publication always remains a separate human-approved action and is not executed by this API.

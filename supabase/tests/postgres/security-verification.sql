@@ -36,7 +36,7 @@ begin
   end if;
   if not has_function_privilege('authenticated',
     'public.fvdc_create_workflow_run(uuid,text,text[])', 'EXECUTE') then
-    raise exception 'authenticated must execute workflow creation RPC';
+    raise exception 'authenticated must execute the legacy workflow creation RPC';
   end if;
   if has_function_privilege('anon',
     'public.fvdc_create_workflow_run(uuid,text,text[],text)', 'EXECUTE') then
@@ -173,7 +173,8 @@ begin
     perform public.fvdc_create_workflow_run(
       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       'ci-missing-script-001',
-      array['voice', 'assembly']
+      array['voice', 'assembly'],
+      'Create a valid educational video about ocean conservation.'
     );
     raise exception 'SECURITY REGRESSION: workflow without script gate was accepted';
   exception when sqlstate '22023' then
@@ -184,7 +185,8 @@ begin
     perform public.fvdc_create_workflow_run(
       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       'ci-missing-assembly-001',
-      array['script', 'voice']
+      array['script', 'voice'],
+      'Create a valid educational video about ocean conservation.'
     );
     raise exception 'SECURITY REGRESSION: workflow without assembly gate was accepted';
   exception when sqlstate '22023' then
@@ -195,7 +197,8 @@ begin
     perform public.fvdc_create_workflow_run(
       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       'ci-reordered-gates-001',
-      array['assembly', 'script']
+      array['assembly', 'script'],
+      'Create a valid educational video about ocean conservation.'
     );
     raise exception 'SECURITY REGRESSION: reordered approval gates were accepted';
   exception when sqlstate '22023' then
@@ -205,12 +208,14 @@ begin
   v_first := public.fvdc_create_workflow_run(
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     'ci-idempotency-key-001',
-    array['script', 'voice', 'assembly']
+    array['script', 'voice', 'visuals', 'assembly'],
+    'Create an educational video about ocean conservation.'
   );
   v_second := public.fvdc_create_workflow_run(
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     'ci-idempotency-key-001',
-    array['script', 'voice', 'assembly']
+    array['script', 'voice', 'visuals', 'assembly'],
+    'Create an educational video about ocean conservation.'
   );
 
   if v_first->>'id' is distinct from v_second->>'id' then
@@ -220,13 +225,13 @@ begin
   v_brief_first := public.fvdc_create_workflow_run(
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     'ci-brief-idempotency-01',
-    array['script', 'assembly'],
+    array['script', 'voice', 'visuals', 'assembly'],
     'Create an educational short video about ocean conservation.'
   );
   v_brief_repeat := public.fvdc_create_workflow_run(
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
     'ci-brief-idempotency-01',
-    array['script', 'assembly'],
+    array['script', 'voice', 'visuals', 'assembly'],
     'Create an educational short video about ocean conservation.'
   );
   if v_brief_first->>'id' is distinct from v_brief_repeat->>'id' then
@@ -241,14 +246,18 @@ begin
     raise exception 'production brief was not persisted on the script task';
   end if;
 
-  v_brief_changed := public.fvdc_create_workflow_run(
-    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-    'ci-brief-idempotency-01',
-    array['script', 'assembly'],
-    'Create a different educational short video about recycling.'
-  );
-  if v_brief_first->>'id' = v_brief_changed->>'id' then
-    raise exception 'changed brief incorrectly reused the original workflow run';
+  begin
+    perform public.fvdc_create_workflow_run(
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      'ci-brief-idempotency-01',
+      array['script', 'voice', 'visuals', 'assembly'],
+      'Create a different educational short video about recycling.'
+    );
+  exception when unique_violation then
+    v_conflict_detected := true;
+  end;
+  if not v_conflict_detected then
+    raise exception 'same brief idempotency key with a different brief was accepted';
   end if;
 
   v_run_id := (v_first->>'id')::uuid;
@@ -335,19 +344,7 @@ begin
     raise exception 'AI usage idempotency or alert deduplication failed';
   end if;
 
-  begin
-    perform public.fvdc_create_workflow_run(
-      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      'ci-idempotency-key-001',
-      array['script', 'assembly']
-    );
-  exception when unique_violation then
-    v_conflict_detected := true;
-  end;
 
-  if not v_conflict_detected then
-    raise exception 'same idempotency key with a different payload was accepted';
-  end if;
 
   update public.workflow_runs
   set status = 'waiting_approval'

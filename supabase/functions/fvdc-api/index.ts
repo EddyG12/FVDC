@@ -258,6 +258,31 @@ async function route(
     }
   }
 
+  const workflowStatusMatch = /^\/workflow-runs\/([^/]+)\/status$/.exec(path);
+  if (workflowStatusMatch && request.method === "GET") {
+    const runId = decodeURIComponent(workflowStatusMatch[1]);
+    if (!UUID_PATTERN.test(runId)) return error("Invalid workflow run id.", 400);
+    const encodedRunId = encodeURIComponent(runId);
+    try {
+      const [runResponse, taskResponse, eventResponse, approvalResponse] = await Promise.all([
+        supabaseFetch(config, accessToken, "workflow_runs?select=id,workflow_id,project_id,status,correlation_id,created_at,updated_at&id=eq." + encodedRunId + "&limit=1", fetcher),
+        supabaseFetch(config, accessToken, "workflow_tasks?select=id,task_type,position,status,attempt_count,max_attempts,available_at,updated_at,completed_at,last_error&run_id=eq." + encodedRunId + "&order=position.asc", fetcher),
+        supabaseFetch(config, accessToken, "workflow_events?select=id,event_type,payload,created_at&run_id=eq." + encodedRunId + "&order=created_at.asc&limit=200", fetcher),
+        supabaseFetch(config, accessToken, "workflow_approvals?select=id,approval_type,content_version,decision,destination,decided_at,created_at&run_id=eq." + encodedRunId + "&order=created_at.asc", fetcher),
+      ]);
+      if (!runResponse.ok || !taskResponse.ok || !eventResponse.ok || !approvalResponse.ok) {
+        return error("Could not load workflow progress.", 502);
+      }
+      const [runs, tasks, events, approvals] = await Promise.all([
+        runResponse.json(), taskResponse.json(), eventResponse.json(), approvalResponse.json(),
+      ]) as [Array<Record<string, unknown>>, unknown[], unknown[], unknown[]];
+      if (!runs[0]) return error("Workflow run not found.", 404);
+      return json({ data: { run: runs[0], tasks, events, approvals } });
+    } catch {
+      return error("Could not load workflow progress.", 502);
+    }
+  }
+
   if (path === "/workflows" && request.method === "GET") {
     try {
       const response = await supabaseFetch(config, accessToken,
@@ -275,18 +300,14 @@ async function route(
       || typeof body.project_id !== "string" || !UUID_PATTERN.test(body.project_id)
       || typeof body.idempotency_key !== "string" || body.idempotency_key.length < 8 || body.idempotency_key.length > 160
       || typeof body.brief !== "string" || body.brief.trim().length < 10 || body.brief.trim().length > 5000
-      || !Array.isArray(body.stages) || body.stages.length < 2 || body.stages.length > 4
+      || !Array.isArray(body.stages) || body.stages.length !== 4
       || !body.stages.every((stage) => typeof stage === "string" && WORKFLOW_STAGES.has(stage))
       || new Set(body.stages).size !== body.stages.length) {
       return error("Invalid workflow details.", 400);
     }
     const stages = body.stages as string[];
-    if (stages[0] !== "script" || stages[stages.length - 1] !== "assembly") {
-      return error("Workflow must begin with script and end with assembly for mandatory human approvals.", 400);
-    }
-    if (stages.includes("voice") && stages.includes("visuals")
-      && stages.indexOf("voice") > stages.indexOf("visuals")) {
-      return error("Workflow stages must follow the production order.", 400);
+    if (stages.some((stage, index) => stage !== ["script", "voice", "visuals", "assembly"][index])) {
+      return error("FVDC requires the complete production sequence: script, voice, visuals, assembly.", 400);
     }
 
     try {
