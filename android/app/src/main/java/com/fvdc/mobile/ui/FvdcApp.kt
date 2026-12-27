@@ -278,6 +278,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                 scriptOutput = selectedScript,
                 voiceOutput = selectedVoice,
                 visualOutputs = selectedVisuals,
+                finalVideo = selectedVideo,
                 approvalType = approvalType,
                 contentVersion = contentVersion,
                 destination = destination,
@@ -288,6 +289,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                     selectedScript = null
                     selectedVoice = null
                     selectedVisuals = emptyList()
+                    selectedVideo = null
                     contentVersion = ""
                     approvalType = "script"
                     scope.launch {
@@ -314,6 +316,18 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                                     message = visualError.message ?: "No se pudieron cargar las imágenes de escena."
                                 }
                             }
+                            try {
+                                val video = api.videoOutput(run.id)
+                                if (selectedRun?.id == run.id && video != null) {
+                                    selectedVideo = video
+                                    approvalType = "final_video"
+                                    contentVersion = video.contentVersion
+                                }
+                            } catch (videoError: Exception) {
+                                if (selectedRun?.id == run.id) {
+                                    message = videoError.message ?: "No se pudo cargar el video final."
+                                }
+                            }
                         } catch (error: Exception) {
                             message = error.message ?: "No se pudo cargar el guion."
                         } finally {
@@ -327,6 +341,10 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                 onDownloadVoice = { output ->
                     pendingVoiceDownload = output
                     voiceDownloadLauncher.launch(safeVoiceFileName(output.fileName))
+                },
+                onDownloadVideo = { output ->
+                    pendingVideoDownload = output
+                    videoDownloadLauncher.launch("fvdc-video-final.mp4")
                 },
                 onCreateWorkflow = {
                     scope.launch {
