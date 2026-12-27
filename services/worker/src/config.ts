@@ -10,6 +10,14 @@ export interface WorkerConfig {
   aiPrimaryProvider: AiProvider;
   aiFallbackProvider: AiProvider;
   aiSpendAlertThresholdsUsd: number[];
+  openAiApiKey?: string;
+  geminiApiKey?: string;
+  openAiModel: string;
+  geminiModel: string;
+  openAiInputCostPerMillionUsd: number;
+  openAiOutputCostPerMillionUsd: number;
+  geminiInputCostPerMillionUsd: number;
+  geminiOutputCostPerMillionUsd: number;
 }
 
 function positiveInteger(value: string | undefined, fallback: number, maximum: number): number {
@@ -42,6 +50,13 @@ function spendThresholds(value: string | undefined): number[] {
   return unique;
 }
 
+function costRate(value: string | undefined, name: string): number {
+  if (value === undefined || value.trim() === "") return 0;
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 0) throw new Error(`${name} must be a non-negative USD amount per million tokens.`);
+  return parsed;
+}
+
 export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerConfig {
   const databaseUrl = env.FVDC_WORKER_DATABASE_URL?.trim() ?? "";
   if (env.FVDC_WORKER_ENABLED === "true" && !databaseUrl) {
@@ -67,5 +82,13 @@ export function loadWorkerConfig(env: NodeJS.ProcessEnv = process.env): WorkerCo
     aiPrimaryProvider,
     aiFallbackProvider,
     aiSpendAlertThresholdsUsd: spendThresholds(env.FVDC_AI_SPEND_ALERT_THRESHOLDS_USD),
+    ...(env.OPENAI_API_KEY?.trim() ? { openAiApiKey: env.OPENAI_API_KEY.trim() } : {}),
+    ...(env.GEMINI_API_KEY?.trim() ? { geminiApiKey: env.GEMINI_API_KEY.trim() } : {}),
+    openAiModel: env.FVDC_OPENAI_MODEL?.trim() || "gpt-6-luna",
+    geminiModel: env.FVDC_GEMINI_MODEL?.trim() || "gemini-3.8-flash",
+    openAiInputCostPerMillionUsd: costRate(env.FVDC_OPENAI_INPUT_USD_PER_MILLION, "FVDC_OPENAI_INPUT_USD_PER_MILLION"),
+    openAiOutputCostPerMillionUsd: costRate(env.FVDC_OPENAI_OUTPUT_USD_PER_MILLION, "FVDC_OPENAI_OUTPUT_USD_PER_MILLION"),
+    geminiInputCostPerMillionUsd: costRate(env.FVDC_GEMINI_INPUT_USD_PER_MILLION, "FVDC_GEMINI_INPUT_USD_PER_MILLION"),
+    geminiOutputCostPerMillionUsd: costRate(env.FVDC_GEMINI_OUTPUT_USD_PER_MILLION, "FVDC_GEMINI_OUTPUT_USD_PER_MILLION"),
   };
 }

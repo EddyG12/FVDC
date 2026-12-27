@@ -36,6 +36,18 @@ class FvdcApi(
         }
     }
 
+    suspend fun scriptOutput(runId: String): ScriptOutput? = withContext(Dispatchers.IO) {
+        val item = getData("/workflow-runs/$runId/script") as? JSONObject ?: return@withContext null
+        if (item.isNull("id")) return@withContext null
+        ScriptOutput(
+            item.optString("id"),
+            item.optString("content"),
+            item.optString("content_version"),
+            item.optString("provider"),
+            item.optString("model"),
+        )
+    }
+
     suspend fun createWorkflow(
         projectId: String,
         idempotencyKey: String,

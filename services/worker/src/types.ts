@@ -26,6 +26,21 @@ export interface AiUsageResult {
   alertsTriggeredUsd: number[];
 }
 
+export interface ScriptOutputRecord {
+  id: string;
+  task_id: string;
+  run_id: string;
+  owner_id: string;
+  content: string;
+  content_version: string;
+  provider: "openai" | "gemini";
+  model: string;
+  input_tokens: number;
+  output_tokens: number;
+  estimated_cost_usd: string | number;
+  created_at: string;
+}
+
 export interface TaskContext {
   task: ClaimedTask;
   signal: AbortSignal;

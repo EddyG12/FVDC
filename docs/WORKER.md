@@ -22,7 +22,7 @@ Implemented lifecycle operations:
 - Request keys make usage recording idempotent per task.
 - Monthly alert thresholds default to USD 10, 25, and 50. Alerts are persisted once per owner/month/threshold and emitted to Worker operational logs.
 - Configure `FVDC_AI_PRIMARY_PROVIDER`, `FVDC_AI_FALLBACK_PROVIDER`, and `FVDC_AI_SPEND_ALERT_THRESHOLDS_USD`.
-- The current Worker still has no production handlers or provider adapters; this layer does not make provider calls.
+- The script handler and OpenAI/Gemini adapters are implemented in feature branch PR #28. They remain inactive until the worker is enabled and the database login, provider keys, model prices, and persistent hosting are provisioned.
 
 ## Runtime configuration
 
@@ -40,7 +40,8 @@ Never commit database credentials or provider API keys. Use the hosting environm
 - No migration in this change is applied to the live FVDC Supabase project.
 - No Worker database credential or provider key is created or configured.
 - No hosting provider is provisioned.
-- No production AI/media/publishing handlers are included.
+- Script generation code is present in PR #28; it has not been deployed or activated in production.
+- No media assembly or publishing handlers are included.
 - An absent handler is never claimed; the process remains idle.
 - Approval gates remain mandatory and publication does not execute.
 
@@ -54,3 +55,26 @@ npm run typecheck
 npm test
 npm run build
 ```
+
+
+## Script generation providers
+
+The script handler is registered only when the worker is explicitly enabled, a dedicated database URL is configured, both provider API keys are present, and all four token-price settings are positive. Without that complete configuration, no task handler is registered and no workflow task is claimed.
+
+Required worker environment:
+- `FVDC_WORKER_ENABLED=true`
+- `FVDC_WORKER_DATABASE_URL` (dedicated login granted membership in `fvdc_worker`)
+- `OPENAI_API_KEY`
+- `GEMINI_API_KEY`
+- `FVDC_OPENAI_INPUT_USD_PER_MILLION`
+- `FVDC_OPENAI_OUTPUT_USD_PER_MILLION`
+- `FVDC_GEMINI_INPUT_USD_PER_MILLION`
+- `FVDC_GEMINI_OUTPUT_USD_PER_MILLION`
+
+Optional model settings:
+- `FVDC_OPENAI_MODEL` (default `gpt-6-luna`)
+- `FVDC_GEMINI_MODEL` (default `gemini-3.8-flash`)
+
+Token prices must be set from the provider's current pricing for the selected model. The worker does not assume pricing and will not register the generation handler when any rate is missing or zero. Provider keys belong only in the worker's secret manager, never in Android, the API, Git history, or logs.
+
+A generated script is persisted with a content hash and usage record in one database transaction. A worker retry reuses an already persisted script rather than issuing another provider request. The script output is readable only by its owning authenticated user. The approval trigger resumes the workflow only after an explicit approval; rejection marks the run failed and cancels pending tasks.

@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
-import type { AiUsageInput, AiUsageResult, ClaimedTask } from "./types.js";
+import type { GeneratedScript } from "./providers.js";
+import type { AiUsageInput, AiUsageResult, ClaimedTask, ScriptOutputRecord } from "./types.js";
 
 interface ClaimRow {
   task_id: string;
@@ -32,6 +33,32 @@ export class WorkerRepository {
       lease_token: row.lease_token,
       payload: row.payload ?? {},
     } : null;
+  }
+
+  async getScriptOutput(taskId: string): Promise<ScriptOutputRecord | null> {
+    const result = await this.pool.query<{ output: ScriptOutputRecord | null }>(
+      "select public.fvdc_worker_get_script_output($1) as output",
+      [taskId],
+    );
+    return result.rows[0]?.output ?? null;
+  }
+
+  async saveScriptOutput(
+    task: ClaimedTask,
+    generated: GeneratedScript,
+    alertThresholdsUsd: number[],
+  ): Promise<ScriptOutputRecord> {
+    const result = await this.pool.query<{ output: ScriptOutputRecord }>(
+      "select public.fvdc_worker_save_script_output($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::numeric[]) as output",
+      [
+        task.task_id, task.lease_token, generated.content, generated.contentVersion,
+        generated.provider, generated.model, generated.inputTokens, generated.outputTokens,
+        generated.estimatedCostUsd, alertThresholdsUsd,
+      ],
+    );
+    const output = result.rows[0]?.output;
+    if (!output) throw new Error("Script output persistence returned no result.");
+    return output;
   }
 
   async recordAiUsage(input: AiUsageInput, alertThresholdsUsd: number[]): Promise<AiUsageResult> {

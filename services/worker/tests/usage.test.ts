@@ -9,6 +9,9 @@ test("defaults to OpenAI primary, Gemini fallback and alert thresholds without a
   assert.equal(config.aiPrimaryProvider, "openai");
   assert.equal(config.aiFallbackProvider, "gemini");
   assert.deepEqual(config.aiSpendAlertThresholdsUsd, [10, 25, 50]);
+  assert.equal(config.openAiModel, "gpt-6-luna");
+  assert.equal(config.geminiModel, "gemini-3.8-flash");
+  assert.equal(config.openAiApiKey, undefined);
 });
 
 test("allows configurable thresholds and rejects identical providers", () => {
@@ -82,4 +85,19 @@ test("does not emit duplicate spend alerts when the usage event was already reco
   });
   assert.equal(messages.length, 1);
   assert.ok(messages[0]?.includes("Duplicate AI usage event ignored"));
+});
+
+test("provider credentials and token prices are opt-in and validated", () => {
+  const configured = loadWorkerConfig({
+    OPENAI_API_KEY: "test-openai",
+    GEMINI_API_KEY: "test-gemini",
+    FVDC_OPENAI_INPUT_USD_PER_MILLION: "0.4",
+    FVDC_OPENAI_OUTPUT_USD_PER_MILLION: "1.6",
+    FVDC_GEMINI_INPUT_USD_PER_MILLION: "0.3",
+    FVDC_GEMINI_OUTPUT_USD_PER_MILLION: "2.5",
+  });
+  assert.equal(configured.openAiApiKey, "test-openai");
+  assert.equal(configured.geminiApiKey, "test-gemini");
+  assert.equal(configured.openAiInputCostPerMillionUsd, 0.4);
+  assert.throws(() => loadWorkerConfig({ FVDC_OPENAI_INPUT_USD_PER_MILLION: "-1" }), /non-negative/);
 });

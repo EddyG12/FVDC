@@ -43,6 +43,27 @@ export async function registerWorkflowRoutes(
     }
   });
 
+  app.get<{ Params: RunParams }>("/workflow-runs/:id/script", {
+    schema: {
+      params: {
+        type: "object",
+        required: ["id"],
+        properties: { id: { type: "string", format: "uuid" } },
+      },
+    },
+  }, async (request, reply) => {
+    try {
+      const outputs = await supabaseRequest<Array<Record<string, unknown>>>(
+        config,
+        token(request),
+        `workflow_script_outputs?select=id,run_id,content,content_version,provider,model,created_at&run_id=eq.${request.params.id}&order=created_at.desc&limit=1`,
+      );
+      return reply.send({ data: outputs[0] ?? null });
+    } catch {
+      return reply.code(502).send({ error: "Could not load the generated script." });
+    }
+  });
+
   app.post<{ Body: CreateWorkflowBody }>("/workflows", {
     schema: {
       body: {

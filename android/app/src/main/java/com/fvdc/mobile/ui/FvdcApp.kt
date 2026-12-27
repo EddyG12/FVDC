@@ -34,6 +34,7 @@ import com.fvdc.mobile.data.AuthRepository
 import com.fvdc.mobile.data.ClientConfig
 import com.fvdc.mobile.data.FvdcApi
 import com.fvdc.mobile.data.Project
+import com.fvdc.mobile.data.ScriptOutput
 import com.fvdc.mobile.data.SecureTokenStore
 import com.fvdc.mobile.data.WorkflowRun
 import kotlinx.coroutines.launch
@@ -61,6 +62,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
     var workflowProjectId by remember { mutableStateOf("") }
     var workflowBrief by remember { mutableStateOf("") }
     var selectedRun by remember { mutableStateOf<WorkflowRun?>(null) }
+    var selectedScript by remember { mutableStateOf<ScriptOutput?>(null) }
     var approvalType by remember { mutableStateOf("script") }
     var contentVersion by remember { mutableStateOf("") }
     var destination by remember { mutableStateOf("") }
@@ -154,6 +156,8 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                     signedIn = false
                     projects = emptyList()
                     workflows = emptyList()
+                    selectedRun = null
+                    selectedScript = null
                     message = "Sesión cerrada."
                 }
             }) { Text("Salir") }
@@ -202,12 +206,32 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                 projectId = workflowProjectId,
                 brief = workflowBrief,
                 selectedRun = selectedRun,
+                scriptOutput = selectedScript,
                 approvalType = approvalType,
                 contentVersion = contentVersion,
                 destination = destination,
                 onProjectIdChange = { workflowProjectId = it },
                 onBriefChange = { workflowBrief = it },
-                onSelectedRun = { selectedRun = it },
+                onSelectedRun = { run ->
+                    selectedRun = run
+                    selectedScript = null
+                    contentVersion = ""
+                    approvalType = "script"
+                    scope.launch {
+                        loading = true
+                        try {
+                            val output = api.scriptOutput(run.id)
+                            if (selectedRun?.id == run.id) {
+                                selectedScript = output
+                                contentVersion = output?.contentVersion.orEmpty()
+                            }
+                        } catch (error: Exception) {
+                            message = error.message ?: "No se pudo cargar el guion."
+                        } finally {
+                            loading = false
+                        }
+                    }
+                },
                 onApprovalTypeChange = { approvalType = it },
                 onContentVersionChange = { contentVersion = it },
                 onDestinationChange = { destination = it },
@@ -377,6 +401,7 @@ private fun WorkflowScreen(
     projectId: String,
     brief: String,
     selectedRun: WorkflowRun?,
+    scriptOutput: ScriptOutput?,
     approvalType: String,
     contentVersion: String,
     destination: String,
@@ -435,11 +460,14 @@ private fun WorkflowScreen(
             HorizontalDivider()
             Text("Registrar decisión humana", style = MaterialTheme.typography.titleMedium)
             Text("Ejecución: ${selectedRun.id}", style = MaterialTheme.typography.bodySmall)
-            val approvalGateOpen = when (approvalType) {
-                "script", "final_video" -> selectedRun.status == "waiting_approval"
-                "publication" -> selectedRun.status == "completed"
-                else -> false
+            if (scriptOutput != null) {
+                Text("Guion generado por ${scriptOutput.provider} · ${scriptOutput.model}", style = MaterialTheme.typography.bodySmall)
+                Text(scriptOutput.content, style = MaterialTheme.typography.bodyMedium)
+            } else {
+                Text("El guion todavía no está disponible. Se mostrará aquí cuando el worker termine la generación.", style = MaterialTheme.typography.bodySmall)
             }
+            val approvalGateOpen = approvalType == "script" &&
+                selectedRun.status == "waiting_approval" && scriptOutput != null
             Text("Estado actual: ${selectedRun.status}", style = MaterialTheme.typography.bodySmall)
             if (!approvalGateOpen) {
                 Text("La aprobación no está disponible en este estado. El sistema habilitará la decisión cuando el contenido llegue a su etapa de revisión.", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
@@ -457,6 +485,7 @@ private fun WorkflowScreen(
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Versión exacta del contenido") },
                 singleLine = true,
+                readOnly = scriptOutput != null,
             )
             if (approvalType == "publication") {
                 OutlinedTextField(
@@ -470,13 +499,11 @@ private fun WorkflowScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = { onSubmitApproval("approved") },
-                    enabled = approvalGateOpen && contentVersion.isNotBlank() &&
-                        (approvalType != "publication" || destination.isNotBlank()),
+                    enabled = approvalGateOpen && contentVersion.isNotBlank(),
                 ) { Text("Aprobar") }
                 OutlinedButton(
                     onClick = { onSubmitApproval("rejected") },
-                    enabled = approvalGateOpen && contentVersion.isNotBlank() &&
-                        (approvalType != "publication" || destination.isNotBlank()),
+                    enabled = approvalGateOpen && contentVersion.isNotBlank(),
                 ) { Text("Rechazar") }
             }
             Text("Esta acción registra una decisión; no publica contenido.", style = MaterialTheme.typography.bodySmall)

@@ -9,7 +9,7 @@ declare
   v_required_tables text[] := array[
     'workflows', 'workflow_runs', 'workflow_tasks',
     'workflow_events', 'workflow_approvals', 'workflow_idempotency',
-    'ai_usage_records', 'ai_usage_alerts'
+    'ai_usage_records', 'ai_usage_alerts', 'workflow_script_outputs'
   ];
 begin
   foreach v_table in array v_required_tables loop
@@ -44,6 +44,23 @@ begin
   if not has_function_privilege('authenticated',
     'public.fvdc_create_workflow_run(uuid,text,text[],text)', 'EXECUTE') then
     raise exception 'authenticated must execute brief workflow creation RPC';
+  end if;
+
+  if has_function_privilege('anon',
+    'public.fvdc_worker_get_script_output(uuid)', 'EXECUTE')
+    or has_function_privilege('authenticated',
+      'public.fvdc_worker_get_script_output(uuid)', 'EXECUTE')
+    or has_function_privilege('anon',
+      'public.fvdc_worker_save_script_output(uuid,uuid,text,text,text,text,bigint,bigint,numeric,numeric[])', 'EXECUTE')
+    or has_function_privilege('authenticated',
+      'public.fvdc_worker_save_script_output(uuid,uuid,text,text,text,text,bigint,bigint,numeric,numeric[])', 'EXECUTE') then
+    raise exception 'only the dedicated worker role may access worker script persistence RPCs';
+  end if;
+  if not has_function_privilege('fvdc_worker',
+    'public.fvdc_worker_get_script_output(uuid)', 'EXECUTE')
+    or not has_function_privilege('fvdc_worker',
+      'public.fvdc_worker_save_script_output(uuid,uuid,text,text,text,text,bigint,bigint,numeric,numeric[])', 'EXECUTE') then
+    raise exception 'dedicated worker role is missing script persistence privileges';
   end if;
 
   if has_function_privilege('anon',
@@ -212,6 +229,20 @@ begin
   select id into v_script_task_id from public.workflow_tasks
   where run_id = v_run_id and task_type = 'script';
 
+  insert into public.workflow_script_outputs(
+    task_id, run_id, owner_id, content, content_version, provider, model,
+    input_tokens, output_tokens, estimated_cost_usd
+  ) values
+    (v_script_task_id, v_run_id, '11111111-1111-4111-8111-111111111111',
+     'A valid test script with enough content to meet the minimum storage requirement and support review.',
+     'script-v1', 'openai', 'test-model', 1, 1, 0),
+    (v_script_task_id, v_run_id, '11111111-1111-4111-8111-111111111111',
+     'A second immutable test script revision with enough content to meet the minimum storage requirement.',
+     'script-v2', 'openai', 'test-model', 1, 1, 0),
+    (v_script_task_id, v_run_id, '11111111-1111-4111-8111-111111111111',
+     'A third immutable test script revision with enough content to meet the minimum storage requirement.',
+     'script-v3', 'gemini', 'fallback-model', 1, 1, 0);
+
   v_usage := public.fvdc_worker_record_ai_usage(
     v_script_task_id, 'script-request-1', 'openai', 'test-model',
     'script_generation', 100, 200, 12.00, array[10, 25, 50]::numeric[]
@@ -300,6 +331,7 @@ begin
   end;
 
   -- A valid script version permits video approval and records its source version.
+  update public.workflow_runs set status = 'waiting_approval' where id = v_run_id;
   perform public.fvdc_submit_workflow_approval(
     v_run_id, 'script', 'script-v2', 'approved', null
   );
@@ -374,6 +406,13 @@ begin
   where owner_id = '11111111-1111-4111-8111-111111111111';
   if v_visible <> 0 then
     raise exception 'RLS leak: user B can read user A AI usage alerts';
+  end if;
+
+  select count(*) into v_visible
+  from public.workflow_script_outputs
+  where owner_id = '11111111-1111-4111-8111-111111111111';
+  if v_visible <> 0 then
+    raise exception 'RLS leak: user B can read user A script outputs';
   end if;
 end;
 $$;
