@@ -36,6 +36,39 @@ function app() {
   });
 }
 
+
+test("workflow progress returns owner-scoped run, tasks, events, and approvals", async () => {
+  const requested: string[] = [];
+  await withFetchMock(async (input) => {
+    const url = String(input);
+    if (url.endsWith("/auth/v1/user")) return jsonResponse({ id: USER_ID });
+    requested.push(url);
+    if (url.includes("workflow_runs?")) return jsonResponse([{ id: "33333333-3333-4333-8333-333333333333", status: "running" }]);
+    if (url.includes("workflow_tasks?")) return jsonResponse([{ task_type: "voice", status: "completed", position: 2 }]);
+    if (url.includes("workflow_events?")) return jsonResponse([{ event_type: "task.completed" }]);
+    if (url.includes("workflow_approvals?")) return jsonResponse([{ approval_type: "script", decision: "approved" }]);
+    return jsonResponse([], 404);
+  }, async () => {
+    const server = app();
+    try {
+      const response = await server.inject({
+        method: "GET",
+        url: "/workflow-runs/33333333-3333-4333-8333-333333333333/status",
+        headers: { authorization: `Bearer ${ACCESS_TOKEN}` },
+      });
+      assert.equal(response.statusCode, 200);
+      assert.equal(response.json().data.run.status, "running");
+      assert.equal(response.json().data.tasks[0].task_type, "voice");
+      assert.equal(response.json().data.events[0].event_type, "task.completed");
+      assert.equal(response.json().data.approvals[0].decision, "approved");
+      assert.equal(requested.length, 4);
+      assert.ok(requested.every((url) => url.includes("33333333-3333-4333-8333-333333333333")));
+    } finally {
+      await server.close();
+    }
+  });
+});
+
 test("workflow endpoints require a bearer token", async () => {
   const server = app();
   try {
