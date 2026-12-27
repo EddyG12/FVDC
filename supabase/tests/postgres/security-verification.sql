@@ -344,8 +344,7 @@ begin
     perform public.fvdc_create_workflow_run(
       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
       'ci-idempotency-key-001',
-      array['script', 'voice', 'visuals', 'assembly'],
-      'Create an educational video about ocean conservation.'
+      array['script', 'assembly']
     );
   exception when unique_violation then
     v_conflict_detected := true;
