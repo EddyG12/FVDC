@@ -157,6 +157,13 @@ begin
     v_run_id::text || '/' || v_task.task_id::text || '/final.mp4', 2048, 1
   );
 
+  begin
+    perform public.fvdc_submit_workflow_approval(v_run_id, 'final_video', pg_catalog.repeat('b', 64), 'approved', null);
+    raise exception 'SECURITY REGRESSION: unpersisted video hash was approved';
+  exception when check_violation then
+    null;
+  end;
+
   perform public.fvdc_submit_workflow_approval(v_run_id, 'final_video', pg_catalog.repeat('a', 64), 'approved', null);
   select status into v_status from public.workflow_runs where id = v_run_id;
   if v_status <> 'completed' then raise exception 'final-video approval did not complete the production run'; end if;
