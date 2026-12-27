@@ -6,16 +6,16 @@ const MAX_NARRATION_CHARACTERS = 20_000;
 
 function narrationText(script: string): string {
   const labelled = [...script.matchAll(
-    /(?:^|\\n)\\s*(?:narraci[oó]n|voz en off|locuci[oó]n)\\s*:\\s*([^\\n]+)/gi,
+    /(?:^|\n)\s*(?:narraci[oó]n|voz en off|locuci[oó]n)\s*:\s*([^\n]+)/gi,
   )]
     .map((match) => match[1]?.trim() ?? "")
     .filter(Boolean);
   const text = labelled.length > 0
-    ? labelled.join("\\n")
+    ? labelled.join("\n")
     : script
-      .replace(/^\\s*#{1,6}\\s+/gm, "")
-      .replace(/^\\s*(?:escena|scene)\\s+\\d+\\s*[:—-]?\\s*/gim, "")
-      .replace(/^\\s*(?:visual|indicaci[oó]n visual)\\s*:[^\\n]*/gim, "")
+      .replace(/^\s*#{1,6}\s+/gm, "")
+      .replace(/^\s*(?:escena|scene)\s+\d+\s*[:—-]?\s*/gim, "")
+      .replace(/^\s*(?:visual|indicaci[oó]n visual)\s*:[^\n]*/gim, "")
       .trim();
   if (!text || text.length > MAX_NARRATION_CHARACTERS) {
     throw new Error("approved_script_has_invalid_narration");
