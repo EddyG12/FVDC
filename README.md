@@ -14,7 +14,8 @@ Human approval is a required workflow gate. A rejected script must stop downstre
 ## Current architecture
 
 - **Android:** Kotlin and Jetpack Compose client.
-- **API runtime:** Supabase Edge Function using TypeScript/Deno; validates Supabase Auth sessions and handles projects, workflow requests, approvals, and reads.\n- **Local API harness:** Fastify remains available for local development and Node.js integration tests.
+- **API runtime:** Supabase Edge Function using TypeScript/Deno; validates Supabase Auth sessions and handles projects, workflow requests, approvals, and reads.
+- **Local API harness:** Fastify remains available for local development and Node.js integration tests.
 - **Worker:** Node.js and TypeScript; separate task-processing runtime, disabled by default.
 - **Data:** Supabase Auth and PostgreSQL with owner-scoped Row Level Security.
 - **Automation:** GitHub Actions for API, Worker, Android, and disposable PostgreSQL verification.
