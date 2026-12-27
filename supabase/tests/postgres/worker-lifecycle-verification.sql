@@ -161,7 +161,8 @@ begin
   v_run := public.fvdc_create_workflow_run(
     'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
     'worker-script-revision-003',
-    array['script', 'voice', 'assembly']
+    array['script', 'voice', 'assembly'],
+    'Create an educational video script about ocean conservation for young adults.'
   );
   v_run_id := (v_run->>'id')::uuid;
 
