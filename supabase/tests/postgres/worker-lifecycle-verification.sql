@@ -245,6 +245,27 @@ begin
     pg_catalog.clock_timestamp()
   );
 
+  select status into v_status from public.workflow_runs where id = v_run_id;
+  if v_status <> 'waiting_approval' then
+    raise exception 'new script revision bypassed its human approval gate';
+  end if;
+
+  if exists (
+    select 1 from public.fvdc_worker_claim('revision-worker', array['voice'], 30)
+  ) then
+    raise exception 'downstream task started before fresh script approval';
+  end if;
+
+  -- The prior script version must not be approvable once a newer revision exists.
+  begin
+    perform public.fvdc_submit_workflow_approval(
+      v_run_id, 'script', 'revision-script-v1', 'approved', null
+    );
+    raise exception 'SECURITY REGRESSION: stale script version was approved';
+  exception when check_violation then
+    null;
+  end;
+
   perform public.fvdc_submit_workflow_approval(
     v_run_id, 'script', 'revision-script-v2', 'approved', null
   );
