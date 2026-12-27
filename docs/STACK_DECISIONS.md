@@ -1,9 +1,8 @@
 # FVDC — Stack decisions
 
-Status: foundational choices are implemented in the repository. External services and deployment remain subject to separate approval.
+Status: foundational API and first orchestration source are implemented. External services, migration execution, and deployment remain subject to separate approval.
 
 ## Backend
-
 - Runtime: Node.js 22 in CI; package supports Node.js 20 or newer.
 - Language: TypeScript.
 - HTTP framework: Fastify 5.
@@ -12,27 +11,27 @@ Status: foundational choices are implemented in the repository. External service
 - CI: GitHub Actions.
 
 ## Implemented API foundation
-
 - `GET /health` provides a local service health response.
 - Supabase bearer tokens are verified through Supabase Auth.
 - Project CRUD routes use the authenticated user's access token against the Supabase Data API, preserving PostgreSQL RLS as the data authorization boundary.
-- A versioned SQL migration defines profiles, projects, triggers, grants, and owner-scoped RLS policies.
-- Supabase configuration is optional for local development; project routes remain unavailable until both the FVDC URL and anon key are configured.
+- Workflow routes require the same verified user context.
+- Workflow creation is designed around one PostgreSQL RPC transaction that creates the workflow, run, ordered tasks, audit event, and idempotency record.
+- Approval RPC source records script, final-video, and publication decisions against a content version. It does not publish content.
+- Versioned SQL source migrations define identity/project tables and the workflow orchestration tables, RPCs, grants, and owner-scoped RLS policies.
+
+## Supabase configuration
+- The API expects `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`.
+- The dedicated FVDC test project and GitHub Actions variables have been configured.
+- Neither migration is confirmed applied, and live authentication, RPC execution, persistence, idempotency, approvals, and RLS remain unverified.
 
 ## Decisions still deferred
-
-The following require further implementation and/or explicit approval:
-
-- Provisioning and configuring a dedicated FVDC Supabase project.
-- Applying the SQL migration and validating it against a real database.
-- Real-user persistence and cross-user RLS integration tests.
-- Worker runtime, durable queue, and workflow orchestration.
-- AI provider selection and spending controls.
+- Persistent worker runtime, task claiming, leases, and durable queue.
+- AI provider selection, model routing, and spending controls.
+- Voice, image, video, and rendering providers.
 - Web and Android frameworks and clients.
 - Hosting, monitoring, backups, and deployment.
 
 ## Credential boundary
-
-The API consumes only `SUPABASE_URL` and `SUPABASE_ANON_KEY`. It forwards the authenticated user's bearer token so RLS evaluates the caller's identity. It does not read or require `SUPABASE_SERVICE_ROLE_KEY`; privileged credentials must not be placed in the client or this API configuration.
+The API forwards the authenticated user's bearer token with the FVDC publishable key so RLS evaluates the caller's identity. It does not read or require a service-role or secret key; privileged credentials must not be placed in the client or this API configuration.
 
 FVDC must remain isolated from GEDDY credentials, databases, storage, deployments, and secrets.

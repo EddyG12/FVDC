@@ -14,7 +14,10 @@ export function registerAuthContext(app: import("fastify").FastifyInstance, conf
   app.decorateRequest("accessToken", null);
 
   app.addHook("preHandler", async (request: FastifyRequest, reply: FastifyReply) => {
-    if (!request.url.startsWith("/projects")) return;
+    const requiresAuth = request.url.startsWith("/projects")
+      || request.url.startsWith("/workflows")
+      || request.url.startsWith("/workflow-runs");
+    if (!requiresAuth) return;
 
     if (!config.supabaseUrl || !config.supabasePublishableKey) {
       return reply.code(503).send({ error: "Project service is not configured." });

@@ -102,3 +102,33 @@ test("token verification rejects empty tokens without making a request", async (
   });
   assert.equal(called, false);
 });
+
+test("Supabase workflow RPC endpoints are allowed but arbitrary tables remain blocked", async () => {
+  const requested: string[] = [];
+  await withFetchMock(async (input, init) => {
+    requested.push(String(input));
+    assert.equal(init?.redirect, "error");
+    return new Response(JSON.stringify({ id: "run-123" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }, async () => {
+    const result = await supabaseRequest<{ id: string }>(
+      config,
+      "user-token",
+      "rpc/fvdc_create_workflow_run",
+      { method: "POST", body: JSON.stringify({ p_project_id: "project-1" }) },
+    );
+    assert.equal(result.id, "run-123");
+    await assert.rejects(
+      supabaseRequest(config, "user-token", "auth/v1/admin/users"),
+      /Invalid Supabase project endpoint/,
+    );
+    await assert.rejects(
+      supabaseRequest(config, "user-token", "workflow_secrets?select=*"),
+      /Invalid Supabase project endpoint/,
+    );
+  });
+  assert.equal(requested.length, 1);
+  assert.equal(requested[0], "https://fvdc-test.supabase.co/rest/v1/rpc/fvdc_create_workflow_run");
+});
