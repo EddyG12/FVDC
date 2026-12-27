@@ -4,7 +4,7 @@ import type { ClaimedTask, TaskHandlers, WorkerLogger } from "./types.js";
 
 const MAX_RETRY_DELAY_SECONDS = 15 * 60;
 
-function retryDelaySeconds(attempt: number): number {
+export function retryDelaySeconds(attempt: number): number {
   return Math.min(30 * 2 ** Math.max(0, attempt - 1), MAX_RETRY_DELAY_SECONDS);
 }
 
@@ -34,7 +34,8 @@ export class WorkerRuntime {
       return;
     }
     if (this.handlers.size === 0) {
-      this.logger.info("No task handlers registered; worker will remain idle.");
+      this.logger.info("No task handlers registered; worker remains idle and will not claim work.");
+      while (!this.stopping) await this.delay(this.config.pollIntervalMs);
       return;
     }
 
