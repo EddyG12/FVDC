@@ -8,7 +8,8 @@ declare
   v_table text;
   v_required_tables text[] := array[
     'workflows', 'workflow_runs', 'workflow_tasks',
-    'workflow_events', 'workflow_approvals', 'workflow_idempotency'
+    'workflow_events', 'workflow_approvals', 'workflow_idempotency',
+    'ai_usage_records', 'ai_usage_alerts'
   ];
 begin
   foreach v_table in array v_required_tables loop
@@ -43,6 +44,17 @@ begin
   if not has_function_privilege('authenticated',
     'public.fvdc_create_workflow_run(uuid,text,text[],text)', 'EXECUTE') then
     raise exception 'authenticated must execute brief workflow creation RPC';
+  end if;
+
+  if has_function_privilege('anon',
+    'public.fvdc_worker_record_ai_usage(uuid,text,text,text,text,bigint,bigint,numeric,numeric[])', 'EXECUTE')
+    or has_function_privilege('authenticated',
+      'public.fvdc_worker_record_ai_usage(uuid,text,text,text,text,bigint,bigint,numeric,numeric[])', 'EXECUTE') then
+    raise exception 'only the dedicated worker role may record AI usage';
+  end if;
+  if not has_function_privilege('fvdc_worker',
+    'public.fvdc_worker_record_ai_usage(uuid,text,text,text,text,bigint,bigint,numeric,numeric[])', 'EXECUTE') then
+    raise exception 'dedicated worker role is missing AI usage recording privilege';
   end if;
 
   if has_function_privilege('anon',
@@ -101,6 +113,12 @@ declare
   v_brief_repeat jsonb;
   v_brief_changed jsonb;
   v_brief_payload jsonb;
+  v_usage jsonb;
+  v_duplicate_usage jsonb;
+  v_second_usage jsonb;
+  v_script_task_id uuid;
+  v_usage_count integer;
+  v_alert_count integer;
 begin
   perform set_config('request.jwt.claim.sub',
     '11111111-1111-4111-8111-111111111111', true);
@@ -189,6 +207,47 @@ begin
   end if;
 
   v_run_id := (v_first->>'id')::uuid;
+
+  select id into v_script_task_id from public.workflow_tasks
+  where run_id = v_run_id and task_type = 'script';
+
+  v_usage := public.fvdc_worker_record_ai_usage(
+    v_script_task_id, 'script-request-1', 'openai', 'test-model',
+    'script_generation', 100, 200, 12.00, array[10, 25, 50]::numeric[]
+  );
+  if (v_usage->>'inserted')::boolean is distinct from true
+    or (v_usage->>'monthlyTotalUsd')::numeric <> 12
+    or jsonb_array_length(v_usage->'alertsTriggeredUsd') <> 1
+    or v_usage->'alertsTriggeredUsd'->>0 <> '10' then
+    raise exception 'first AI usage record or threshold alert was incorrect: %', v_usage;
+  end if;
+
+  v_duplicate_usage := public.fvdc_worker_record_ai_usage(
+    v_script_task_id, 'script-request-1', 'openai', 'test-model',
+    'script_generation', 100, 200, 12.00, array[10, 25, 50]::numeric[]
+  );
+  if (v_duplicate_usage->>'inserted')::boolean is distinct from false
+    or (v_duplicate_usage->>'monthlyTotalUsd')::numeric <> 12 then
+    raise exception 'duplicate AI usage request was counted twice: %', v_duplicate_usage;
+  end if;
+
+  v_second_usage := public.fvdc_worker_record_ai_usage(
+    v_script_task_id, 'script-request-2', 'gemini', 'fallback-model',
+    'script_generation_retry', 150, 250, 15.00, array[10, 25, 50]::numeric[]
+  );
+  if (v_second_usage->>'monthlyTotalUsd')::numeric <> 27
+    or jsonb_array_length(v_second_usage->'alertsTriggeredUsd') <> 1
+    or v_second_usage->'alertsTriggeredUsd'->>0 <> '25' then
+    raise exception 'cumulative AI spend alert was not triggered correctly: %', v_second_usage;
+  end if;
+
+  select count(*) into v_usage_count from public.ai_usage_records
+  where task_id = v_script_task_id;
+  select count(*) into v_alert_count from public.ai_usage_alerts
+  where owner_id = '11111111-1111-4111-8111-111111111111';
+  if v_usage_count <> 2 or v_alert_count <> 2 then
+    raise exception 'AI usage idempotency or alert deduplication failed';
+  end if;
 
   begin
     perform public.fvdc_create_workflow_run(
