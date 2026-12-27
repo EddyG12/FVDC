@@ -62,3 +62,18 @@ data class VideoOutput(
     val durationSeconds: Double,
     val videoBytes: ByteArray,
 )
+
+data class WorkflowTaskProgress(
+    val taskType: String,
+    val position: Int,
+    val status: String,
+    val attemptCount: Int,
+    val maxAttempts: Int,
+    val lastError: String?,
+)
+
+data class WorkflowProgress(
+    val runId: String,
+    val status: String,
+    val tasks: List<WorkflowTaskProgress>,
+)
