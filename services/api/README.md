@@ -30,6 +30,10 @@ Both Supabase values must be provided together, and the URL must use HTTPS. The 
 
 The API does not read, require, or accept a service-role key. Do not add privileged credentials to the client, API environment, or repository. Do not configure Supabase values until a dedicated FVDC project has been created and explicitly approved. Never reuse GEDDY credentials. Do not put real values in `.env.example`.
 
+## Supabase setup runbook
+
+See [the dedicated FVDC Supabase setup runbook](../../docs/SUPABASE_SETUP.md) for the creation gate, credential boundaries, migration approval, and real RLS verification sequence. The runbook does not authorize external changes.
+
 ## Project API
 
 All project routes require `Authorization: Bearer <Supabase access token>`.
