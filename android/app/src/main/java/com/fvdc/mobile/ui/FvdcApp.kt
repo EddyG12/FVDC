@@ -539,6 +539,7 @@ private fun WorkflowScreen(
     scriptOutput: ScriptOutput?,
     voiceOutput: VoiceOutput?,
     visualOutputs: List<VisualOutput>,
+    finalVideo: VideoOutput?,
     approvalType: String,
     contentVersion: String,
     destination: String,
@@ -549,6 +550,7 @@ private fun WorkflowScreen(
     onContentVersionChange: (String) -> Unit,
     onDestinationChange: (String) -> Unit,
     onDownloadVoice: (VoiceOutput) -> Unit,
+    onDownloadVideo: (VideoOutput) -> Unit,
     onCreateWorkflow: () -> Unit,
     onRequestScriptRevision: () -> Unit,
     onSubmitApproval: (String) -> Unit,
@@ -612,6 +614,7 @@ private fun WorkflowScreen(
                 Text("Imágenes de las escenas", style = MaterialTheme.typography.titleMedium)
                 visualOutputs.forEach { output -> VisualOutputCard(output) }
             }
+            if (finalVideo != null) FinalVideoCard(finalVideo) { onDownloadVideo(finalVideo) }
             if (selectedRun.status == "failed" && scriptOutput != null) {
                 Text(
                     "El flujo está detenido. Si el guion fue rechazado, puedes solicitar una nueva versión; se exigirá otra aprobación manual.",
@@ -624,8 +627,11 @@ private fun WorkflowScreen(
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("Solicitar nueva versión del guion") }
             }
-            val approvalGateOpen = approvalType == "script" &&
-                selectedRun.status == "waiting_approval" && scriptOutput != null
+            val approvalGateOpen = selectedRun.status == "waiting_approval" && when (approvalType) {
+                "script" -> scriptOutput != null
+                "final_video" -> finalVideo != null
+                else -> false
+            }
             Text("Estado actual: ${selectedRun.status}", style = MaterialTheme.typography.bodySmall)
             if (!approvalGateOpen) {
                 Text("La aprobación no está disponible en este estado. El sistema habilitará la decisión cuando el contenido llegue a su etapa de revisión.", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
@@ -691,6 +697,46 @@ private fun VisualOutputCard(output: VisualOutput) {
                 Text("No se pudo decodificar la imagen de esta escena.", color = MaterialTheme.colorScheme.error)
             }
             Text("Versión del guion: ${output.sourceScriptVersion}", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun FinalVideoCard(output: VideoOutput, onDownload: () -> Unit) {
+    val context = LocalContext.current
+    var videoFile by remember(output.id) { mutableStateOf<File?>(null) }
+    LaunchedEffect(output.id) {
+        videoFile = withContext(Dispatchers.IO) {
+            File(context.cacheDir, "fvdc-video-" + output.id + ".mp4").apply {
+                writeBytes(output.videoBytes)
+            }
+        }
+    }
+    DisposableEffect(output.id, videoFile) {
+        onDispose { videoFile?.delete() }
+    }
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Video final · aprobación humana obligatoria", style = MaterialTheme.typography.titleMedium)
+            Text("Duración: " + output.durationSeconds.toInt() + " segundos")
+            Text("Versión: " + output.contentVersion, style = MaterialTheme.typography.bodySmall)
+            val file = videoFile
+            if (file != null) {
+                AndroidView(
+                    factory = { viewContext ->
+                        VideoView(viewContext).apply {
+                            setMediaController(MediaController(viewContext).also { it.setAnchorView(this) })
+                            setVideoPath(file.absolutePath)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(220.dp),
+                )
+            } else {
+                Text("Preparando vista previa…", style = MaterialTheme.typography.bodySmall)
+            }
+            OutlinedButton(onClick = onDownload, modifier = Modifier.fillMaxWidth()) {
+                Text("Descargar video MP4")
+            }
         }
     }
 }
