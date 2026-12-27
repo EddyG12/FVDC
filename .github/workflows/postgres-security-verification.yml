@@ -66,6 +66,7 @@ jobs:
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227173200_script_generation_and_approval_gate.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227173300_script_revision_lifecycle.sql
           psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227173400_restrict_approval_trigger_rpc.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227173500_restrict_script_trigger_rpcs.sql
 
       - name: Verify schema, grants, RLS, idempotency and approval gates
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/postgres/security-verification.sql
