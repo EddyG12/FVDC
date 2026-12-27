@@ -1,6 +1,7 @@
 import type { Pool } from "pg";
 import type { GeneratedScript } from "./providers.js";
-import type { AiUsageInput, AiUsageResult, ApprovedScriptRecord, ClaimedTask, ScriptOutputRecord } from "./types.js";
+import type { SynthesizedAudio } from "./audio-synthesizer.js";
+import type { AiUsageInput, AiUsageResult, ApprovedScriptRecord, ClaimedTask, ScriptOutputRecord, VoiceOutputRecord } from "./types.js";
 
 interface ClaimRow {
   task_id: string;
@@ -49,6 +50,36 @@ export class WorkerRepository {
       [runId],
     );
     return result.rows[0]?.script ?? null;
+  }
+
+  async getVoiceOutput(taskId: string): Promise<VoiceOutputRecord | null> {
+    const result = await this.pool.query<VoiceOutputRecord>(
+      `select id, task_id, run_id, owner_id, source_script_version, content_type,
+              file_name, duration_seconds, audio_bytes, created_at
+       from public.workflow_voice_outputs where task_id = $1 limit 1`,
+      [taskId],
+    );
+    return result.rows[0] ?? null;
+  }
+
+  async saveVoiceOutput(
+    task: ClaimedTask,
+    sourceScriptVersion: string,
+    audio: SynthesizedAudio,
+  ): Promise<Pick<VoiceOutputRecord, "id" | "source_script_version" | "content_type" | "file_name" | "duration_seconds">> {
+    const result = await this.pool.query(
+      `insert into public.workflow_voice_outputs
+         (task_id, run_id, owner_id, source_script_version, content_type, file_name, duration_seconds, audio_bytes)
+       select t.id, t.run_id, t.owner_id, $2, $3, $4, $5, $6
+       from public.workflow_tasks t
+       join public.workflow_runs r on r.id = t.run_id and r.owner_id = t.owner_id
+       where t.id = $1 and t.run_id = $7 and t.task_type = 'voice'
+       returning id, source_script_version, content_type, file_name, duration_seconds`,
+      [task.task_id, sourceScriptVersion, audio.contentType, audio.fileName, audio.durationSeconds, audio.bytes, task.run_id],
+    );
+    const saved = result.rows[0] as Pick<VoiceOutputRecord, "id" | "source_script_version" | "content_type" | "file_name" | "duration_seconds"> | undefined;
+    if (!saved) throw new Error("voice_output_persistence_failed");
+    return saved;
   }
 
   async saveScriptOutput(
