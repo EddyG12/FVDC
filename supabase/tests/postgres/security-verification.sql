@@ -246,14 +246,18 @@ begin
     raise exception 'production brief was not persisted on the script task';
   end if;
 
-  v_brief_changed := public.fvdc_create_workflow_run(
-    'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-    'ci-brief-idempotency-01',
-    array['script', 'voice', 'visuals', 'assembly'],
-    'Create a different educational short video about recycling.'
-  );
-  if v_brief_first->>'id' = v_brief_changed->>'id' then
-    raise exception 'changed brief incorrectly reused the original workflow run';
+  begin
+    perform public.fvdc_create_workflow_run(
+      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      'ci-brief-idempotency-01',
+      array['script', 'voice', 'visuals', 'assembly'],
+      'Create a different educational short video about recycling.'
+    );
+  exception when unique_violation then
+    v_conflict_detected := true;
+  end;
+  if not v_conflict_detected then
+    raise exception 'same brief idempotency key with a different brief was accepted';
   end if;
 
   v_run_id := (v_first->>'id')::uuid;
@@ -340,19 +344,7 @@ begin
     raise exception 'AI usage idempotency or alert deduplication failed';
   end if;
 
-  begin
-    perform public.fvdc_create_workflow_run(
-      'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
-      'ci-idempotency-key-001',
-      array['script', 'assembly']
-    );
-  exception when unique_violation then
-    v_conflict_detected := true;
-  end;
 
-  if not v_conflict_detected then
-    raise exception 'same idempotency key with a different payload was accepted';
-  end if;
 
   update public.workflow_runs
   set status = 'waiting_approval'
