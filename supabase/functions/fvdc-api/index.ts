@@ -29,7 +29,23 @@ function error(message: string, status: number): Response {
 
 function readConfig(env: (name: string) => string | undefined): RuntimeConfig | null {
   const supabaseUrl = env("SUPABASE_URL")?.trim().replace(/\/$/, "");
-  const publishableKey = env("SUPABASE_PUBLISHABLE_KEY")?.trim()
+  let namedPublishableKey: string | undefined;
+  const namedKeysValue = env("SUPABASE_PUBLISHABLE_KEYS");
+  if (namedKeysValue) {
+    try {
+      const namedKeys: unknown = JSON.parse(namedKeysValue);
+      if (namedKeys !== null && typeof namedKeys === "object" && !Array.isArray(namedKeys)) {
+        const defaultKey = (namedKeys as Record<string, unknown>).default;
+        if (typeof defaultKey === "string" && defaultKey.trim()) {
+          namedPublishableKey = defaultKey.trim();
+        }
+      }
+    } catch {
+      // Fall back to single-key and legacy runtime variables for older projects.
+    }
+  }
+  const publishableKey = namedPublishableKey
+    || env("SUPABASE_PUBLISHABLE_KEY")?.trim()
     || env("SUPABASE_ANON_KEY")?.trim();
   if (!supabaseUrl || !publishableKey) return null;
 
