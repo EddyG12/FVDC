@@ -203,6 +203,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
             WorkflowScreen(
                 projects = projects,
                 workflows = workflows,
+                loading = loading,
                 projectId = workflowProjectId,
                 brief = workflowBrief,
                 selectedRun = selectedRun,
@@ -419,6 +420,7 @@ private fun ProjectScreen(
 private fun WorkflowScreen(
     projects: List<Project>,
     workflows: List<WorkflowRun>,
+    loading: Boolean,
     projectId: String,
     brief: String,
     selectedRun: WorkflowRun?,
