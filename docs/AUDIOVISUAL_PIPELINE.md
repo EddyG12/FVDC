@@ -18,6 +18,20 @@ The initial local voice uses eSpeak-NG's Spanish voice. It is a compact, synthet
 
 The eSpeak-NG dependency is distributed under GPL-3.0-or-later. Its license must be included in any Worker distribution that conveys the dependency.
 
+## Scene image generation milestone
+
+The visuals stage now has a real image-generation implementation in source:
+
+- It reads only the latest explicitly approved script and derives up to eight scene prompts.
+- The Worker uses the OpenAI Images API only behind `FVDC_IMAGE_GENERATION_ENABLED=true`; the flag defaults to false.
+- PNG images are uploaded to the private `fvdc-visuals` Supabase Storage bucket. The Worker uses a server-only Storage credential; it is never shipped to Android.
+- Scene metadata is stored in `workflow_visual_outputs`, linked to owner, run, task, scene number, and exact script version. A database RPC checks the live task lease and latest approval before saving each scene.
+- Retries reuse saved scene outputs for the same task/version. A stale or rejected script cannot authorize image persistence.
+- The authenticated API lists owner-scoped metadata and proxies private image bytes using the user's bearer token and Storage RLS. Android displays each returned scene image.
+- The migration is source-only and is exercised in disposable PostgreSQL CI. It has not been applied to live Supabase; the Worker, API deployment, and image provider remain unconfigured and inactive.
+
+Image generation is a paid external operation. Source code presence is not activation: no provider request is made unless the Worker is enabled, `FVDC_IMAGE_GENERATION_ENABLED=true`, and the required provider and private Storage credentials are provisioned separately.
+
 ## Remaining audiovisual work
 
 - The visuals stage still prepares scene descriptions and prompts; it does not generate image files.
