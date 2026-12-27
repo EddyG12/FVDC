@@ -132,10 +132,10 @@ test("project listing forwards the verified user's token to Supabase", async () 
       assert.equal(response.statusCode, 200);
       assert.deepEqual(response.json(), { data: [] });
       assert.equal(calls.length, 2);
-      assert.equal(calls[0].headers.get("authorization"), `Bearer ${TEST_TOKEN}`);
-      assert.equal(calls[1].headers.get("authorization"), `Bearer ${TEST_TOKEN}`);
-      assert.equal(calls[1].headers.get("apikey"), "test-anon-key");
-      assert.match(calls[1].url, /\/rest\/v1\/projects\?/);
+      assert.equal(calls[0]?.headers.get("authorization"), `Bearer ${TEST_TOKEN}`);
+      assert.equal(calls[1]?.headers.get("authorization"), `Bearer ${TEST_TOKEN}`);
+      assert.equal(calls[1]?.headers.get("apikey"), "test-anon-key");
+      assert.match(calls[1]?.url, /\/rest\/v1\/projects\?/);
     } finally {
       await app.close();
     }
