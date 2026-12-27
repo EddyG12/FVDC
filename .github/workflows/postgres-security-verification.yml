@@ -59,13 +59,13 @@ jobs:
 
       - name: Apply FVDC migrations to disposable PostgreSQL only
         run: |
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227000100_profiles_and_projects.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227000200_workflow_orchestrator.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227000400_workflow_brief.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227000500_ai_usage_monitoring.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227000600_ai_usage_monitoring_concurrency.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227000700_script_generation_and_approval_gate.sql
-          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227000800_script_revision_lifecycle.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227171841_profiles_and_projects.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227172822_workflow_orchestrator.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227172900_workflow_brief.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227173000_ai_usage_monitoring.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227173100_ai_usage_monitoring_concurrency.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227173200_script_generation_and_approval_gate.sql
+          psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261227173300_script_revision_lifecycle.sql
 
       - name: Verify schema, grants, RLS, idempotency and approval gates
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/postgres/security-verification.sql
