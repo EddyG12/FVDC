@@ -102,3 +102,15 @@ export interface AssemblyInputs {
   voice: AssemblyVoiceRecord;
   visuals: AssemblyVisualRecord[];
 }
+
+export interface VideoOutputRecord {
+  id: string;
+  task_id: string;
+  run_id: string;
+  owner_id: string;
+  source_script_version: string;
+  content_version: string;
+  file_name: string;
+  file_size_bytes: number;
+  duration_seconds: number | string;
+}
