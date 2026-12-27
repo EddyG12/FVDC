@@ -39,14 +39,14 @@ export async function supabaseRequest<T>(
     throw new Error("Supabase is not configured.");
   }
 
+  const headers = new Headers(init.headers);
+  headers.set("apikey", config.supabaseAnonKey);
+  headers.set("authorization", `Bearer ${token}`);
+  if (init.body !== undefined) headers.set("content-type", "application/json");
+
   const response = await fetch(`${config.supabaseUrl}/rest/v1/${path}`, {
     ...init,
-    headers: {
-      apikey: config.supabaseAnonKey,
-      authorization: `Bearer ${token}`,
-      "content-type": "application/json",
-      ...init.headers,
-    },
+    headers,
     signal: AbortSignal.timeout(10_000),
   });
 
