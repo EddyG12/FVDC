@@ -20,3 +20,8 @@ export function buildApp(config: AppConfig = loadConfig()): FastifyInstance {
 
   return app;
 }
+
+// Vercel detects src/app.ts as the Fastify entry point and expects an app instance.
+const app = buildApp();
+
+export default app;
