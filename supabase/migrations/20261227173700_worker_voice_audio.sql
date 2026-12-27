@@ -34,4 +34,111 @@ revoke all on public.workflow_voice_outputs from public, anon;
 grant select on public.workflow_voice_outputs to authenticated;
 grant select, insert on public.workflow_voice_outputs to fvdc_worker;
 
+
+create or replace function public.fvdc_worker_save_voice_output(
+  p_task_id uuid,
+  p_lease_token uuid,
+  p_source_script_version text,
+  p_file_name text,
+  p_duration_seconds integer,
+  p_audio_bytes bytea
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_task public.workflow_tasks%rowtype;
+  v_approval public.workflow_approvals%rowtype;
+  v_latest_version text;
+  v_existing public.workflow_voice_outputs%rowtype;
+  v_saved public.workflow_voice_outputs%rowtype;
+begin
+  if session_user <> 'postgres'
+    and not pg_catalog.pg_has_role(session_user, 'fvdc_worker', 'member') then
+    raise exception 'worker_role_required' using errcode = '42501';
+  end if;
+
+  if p_task_id is null or p_lease_token is null
+    or p_source_script_version is null or length(p_source_script_version) not between 1 and 160
+    or p_file_name <> 'fvdc-narracion.wav'
+    or p_duration_seconds not between 1 and 3600
+    or p_audio_bytes is null or pg_catalog.octet_length(p_audio_bytes) not between 44 and 8388608 then
+    raise exception 'invalid_voice_output' using errcode = '22023';
+  end if;
+
+  select * into v_existing
+  from public.workflow_voice_outputs
+  where task_id = p_task_id;
+
+  if found then
+    if v_existing.source_script_version <> p_source_script_version then
+      raise exception 'voice_output_script_version_mismatch' using errcode = '23514';
+    end if;
+    return pg_catalog.jsonb_build_object(
+      'id', v_existing.id,
+      'source_script_version', v_existing.source_script_version,
+      'content_type', v_existing.content_type,
+      'file_name', v_existing.file_name,
+      'duration_seconds', v_existing.duration_seconds
+    );
+  end if;
+
+  select * into v_task
+  from public.workflow_tasks
+  where id = p_task_id and task_type = 'voice'
+    and status = 'running' and lease_token = p_lease_token
+  for update;
+
+  if not found then
+    raise exception 'voice_task_lease_invalid' using errcode = '42501';
+  end if;
+
+  select * into v_approval
+  from public.workflow_approvals
+  where run_id = v_task.run_id and owner_id = v_task.owner_id
+    and approval_type = 'script'
+  order by decided_at desc, id desc
+  limit 1;
+
+  if not found or v_approval.decision <> 'approved'
+    or v_approval.content_version <> p_source_script_version then
+    raise exception 'latest_script_version_not_approved' using errcode = '42501';
+  end if;
+
+  select content_version into v_latest_version
+  from public.workflow_script_outputs
+  where run_id = v_task.run_id and owner_id = v_task.owner_id
+  order by created_at desc, id desc
+  limit 1;
+
+  if v_latest_version is distinct from p_source_script_version then
+    raise exception 'approved_script_is_not_latest' using errcode = '42501';
+  end if;
+
+  insert into public.workflow_voice_outputs(
+    task_id, run_id, owner_id, source_script_version,
+    content_type, file_name, duration_seconds, audio_bytes
+  ) values (
+    v_task.id, v_task.run_id, v_task.owner_id, p_source_script_version,
+    'audio/wav', p_file_name, p_duration_seconds, p_audio_bytes
+  )
+  returning * into v_saved;
+
+  return pg_catalog.jsonb_build_object(
+    'id', v_saved.id,
+    'source_script_version', v_saved.source_script_version,
+    'content_type', v_saved.content_type,
+    'file_name', v_saved.file_name,
+    'duration_seconds', v_saved.duration_seconds
+  );
+end;
+$;
+
+revoke all on function public.fvdc_worker_save_voice_output(uuid, uuid, text, text, integer, bytea)
+  from public, anon, authenticated;
+grant execute on function public.fvdc_worker_save_voice_output(uuid, uuid, text, text, integer, bytea)
+  to fvdc_worker;
+
 commit;
