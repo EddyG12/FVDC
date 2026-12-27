@@ -47,7 +47,7 @@ test("falls back to Gemini when OpenAI is unavailable", async () => {
     if (urls.length === 1) return new Response("unavailable", { status: 503 });
     return new Response(JSON.stringify({
       candidates: [{ content: { parts: [{ text: "A complete fallback script with title, hook, scenes, narration, and closing." }] } }],
-      usageMetadata: { promptTokenCount: 80, candidatesTokenCount: 120 },
+      usageMetadata: { promptTokenCount: 80, candidatesTokenCount: 120, thoughtsTokenCount: 10 },
     }), { status: 200, headers: { "content-type": "application/json" } });
   };
   try {
@@ -57,7 +57,7 @@ test("falls back to Gemini when OpenAI is unavailable", async () => {
     assert.match(urls[1] ?? "", /generativelanguage.googleapis.com/);
     assert.equal(generated.provider, "gemini");
     assert.equal(generated.inputTokens, 80);
-    assert.equal(generated.outputTokens, 120);
+    assert.equal(generated.outputTokens, 130);
   } finally {
     globalThis.fetch = originalFetch;
   }
