@@ -226,6 +226,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                     selectedScript = null
                     selectedVoice = null
                     selectedVisuals = emptyList()
+                    selectedVideo = null
                     message = "Sesión cerrada."
                 }
             }) { Text("Salir") }
@@ -705,46 +706,6 @@ private fun VisualOutputCard(output: VisualOutput) {
                 Text("No se pudo decodificar la imagen de esta escena.", color = MaterialTheme.colorScheme.error)
             }
             Text("Versión del guion: ${output.sourceScriptVersion}", style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
-@Composable
-private fun FinalVideoCard(output: VideoOutput, onDownload: () -> Unit) {
-    val context = LocalContext.current
-    var videoFile by remember(output.id) { mutableStateOf<File?>(null) }
-    LaunchedEffect(output.id) {
-        videoFile = withContext(Dispatchers.IO) {
-            File(context.cacheDir, "fvdc-video-" + output.id + ".mp4").apply {
-                writeBytes(output.videoBytes)
-            }
-        }
-    }
-    DisposableEffect(output.id, videoFile) {
-        onDispose { videoFile?.delete() }
-    }
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Video final · aprobación humana obligatoria", style = MaterialTheme.typography.titleMedium)
-            Text("Duración: " + output.durationSeconds.toInt() + " segundos")
-            Text("Versión: " + output.contentVersion, style = MaterialTheme.typography.bodySmall)
-            val file = videoFile
-            if (file != null) {
-                AndroidView(
-                    factory = { viewContext ->
-                        VideoView(viewContext).apply {
-                            setMediaController(MediaController(viewContext).also { it.setAnchorView(this) })
-                            setVideoPath(file.absolutePath)
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth().height(220.dp),
-                )
-            } else {
-                Text("Preparando vista previa…", style = MaterialTheme.typography.bodySmall)
-            }
-            OutlinedButton(onClick = onDownload, modifier = Modifier.fillMaxWidth()) {
-                Text("Descargar video MP4")
-            }
         }
     }
 }
