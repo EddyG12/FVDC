@@ -22,6 +22,7 @@ const workerConfig: WorkerConfig = {
   geminiInputCostPerMillionUsd: 0.3,
   geminiOutputCostPerMillionUsd: 2.5,
   imageGenerationEnabled: false,
+  videoAssemblyEnabled: false,
   openAiImageModel: "gpt-image-1",
   supabaseUrl: "https://fvdc-test.supabase.co",
 };
