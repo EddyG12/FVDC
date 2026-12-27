@@ -147,7 +147,7 @@ $$;
 
 -- Rejected scripts stop the run; an explicit revision request creates a new
 -- immutable script task before downstream work can resume.
-do $
+do $revision$
 declare
   v_run jsonb;
   v_run_id uuid;
@@ -288,6 +288,6 @@ begin
     raise exception 'script revisions were not preserved as immutable outputs';
   end if;
 end;
-$;
+$revision$;
 
 rollback;
