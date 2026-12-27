@@ -1,7 +1,7 @@
 import type { Pool } from "pg";
 import type { GeneratedScript } from "./providers.js";
 import type { SynthesizedAudio } from "./audio-synthesizer.js";
-import type { AiUsageInput, AiUsageResult, ApprovedScriptRecord, ClaimedTask, ScriptOutputRecord, VoiceOutputRecord, VisualOutputRecord } from "./types.js";
+import type { AiUsageInput, AiUsageResult, ApprovedScriptRecord, AssemblyInputs, AssemblyVoiceRecord, AssemblyVisualRecord, ClaimedTask, ScriptOutputRecord, VoiceOutputRecord, VisualOutputRecord } from "./types.js";
 
 interface ClaimRow {
   task_id: string;
