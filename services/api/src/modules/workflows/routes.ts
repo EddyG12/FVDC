@@ -65,6 +65,9 @@ export async function registerWorkflowRoutes(
     },
   }, async (request, reply) => {
     const stages = request.body.stages;
+    if (request.body.brief.trim().length < 10 || request.body.brief.trim().length > 5000) {
+      return reply.code(400).send({ error: "Production brief must contain between 10 and 5000 non-whitespace characters." });
+    }
     if (stages[0] !== "script" || stages[stages.length - 1] !== "assembly") {
       return reply.code(400).send({ error: "Workflow must begin with script and end with assembly for mandatory human approvals." });
     }
