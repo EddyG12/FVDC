@@ -32,7 +32,7 @@ function configuredProjectUrl(config: AppConfig): string {
 
 function dataEndpoint(baseUrl: string, path: string): URL {
   if (!path || path.startsWith("/") || path.includes("\\")) {
-    throw new Error("Invalid Supabase data endpoint.");
+    throw new Error("Invalid Supabase project endpoint.");
   }
 
   const endpoint = new URL(path, `${baseUrl}/rest/v1/`);
@@ -41,7 +41,7 @@ function dataEndpoint(baseUrl: string, path: string): URL {
     !ALLOWED_DATA_ENDPOINTS.has(endpoint.pathname) ||
     endpoint.hash
   ) {
-    throw new Error("Invalid Supabase data endpoint.");
+    throw new Error("Invalid Supabase project endpoint.");
   }
 
   return endpoint;
