@@ -7,7 +7,7 @@ const userAToken = process.env.FVDC_SUPABASE_TEST_USER_A_TOKEN;
 const userBToken = process.env.FVDC_SUPABASE_TEST_USER_B_TOKEN;
 const integrationEnabled = Boolean(
   process.env.SUPABASE_URL?.trim() &&
-  process.env.SUPABASE_ANON_KEY?.trim() &&
+  (process.env.SUPABASE_PUBLISHABLE_KEY?.trim() || process.env.SUPABASE_ANON_KEY?.trim()) &&
   userAToken?.trim() &&
   userBToken?.trim(),
 );
