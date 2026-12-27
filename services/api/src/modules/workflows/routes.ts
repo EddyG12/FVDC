@@ -64,6 +64,33 @@ export async function registerWorkflowRoutes(
     }
   });
 
+  app.post<{ Params: RunParams }>("/workflow-runs/:id/script/revisions", {
+    schema: {
+      params: {
+        type: "object",
+        required: ["id"],
+        properties: { id: { type: "string", format: "uuid" } },
+      },
+    },
+  }, async (request, reply) => {
+    try {
+      const revision = await supabaseRequest<Record<string, unknown>>(
+        config,
+        token(request),
+        "rpc/fvdc_request_script_revision",
+        {
+          method: "POST",
+          body: JSON.stringify({ p_run_id: request.params.id }),
+        },
+      );
+      return reply.code(202).send({ data: revision });
+    } catch {
+      return reply.code(409).send({
+        error: "A script revision can be requested only after the latest script version is rejected.",
+      });
+    }
+  });
+
   app.post<{ Body: CreateWorkflowBody }>("/workflows", {
     schema: {
       body: {
