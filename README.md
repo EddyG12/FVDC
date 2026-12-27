@@ -31,6 +31,7 @@ Human approval is a required workflow gate. A rejected script must stop downstre
 - Human approval RPC and version-bound approval logic.
 - Script-generation handler with OpenAI primary and Gemini fallback adapters.
 - Immutable script outputs, usage accounting, retry-safe persistence, and script revision lifecycle in SQL/source.
+- Free deterministic narration/SSML and visual-scene planning handlers that read only the latest explicitly approved script.
 - Automated API, Worker, Android, and disposable PostgreSQL checks.
 
 ### Not yet verified or operational in production
@@ -39,7 +40,7 @@ Human approval is a required workflow gate. A rejected script must stop downstre
 - Live script-output and AI-usage tables/functions are missing from the current database audit.
 - The Worker remains disabled and has no confirmed persistent production hosting or provider credentials.
 - No live AI provider calls have been enabled or verified.
-- Voice generation, image generation, animation, video assembly/rendering, and final-video download are not complete end-to-end capabilities.
+- Audio synthesis, image generation, animation, video assembly/rendering, and final-video download are not complete end-to-end capabilities. The current voice and visuals handlers prepare plans only.
 - A responsive web client, social account connections, authorized publishing, and analytics remain pending.
 
 A successful CI run proves the tested source works in the disposable CI environment; it does not prove that the live Supabase project or deployed API has the same revision or schema.

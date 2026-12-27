@@ -26,6 +26,12 @@ export interface AiUsageResult {
   alertsTriggeredUsd: number[];
 }
 
+export interface ApprovedScriptRecord {
+  run_id: string;
+  content: string;
+  content_version: string;
+}
+
 export interface ScriptOutputRecord {
   id: string;
   task_id: string;

@@ -64,6 +64,17 @@ begin
   end if;
 
   if has_function_privilege('anon',
+    'public.fvdc_worker_get_approved_script(uuid)', 'EXECUTE')
+    or has_function_privilege('authenticated',
+      'public.fvdc_worker_get_approved_script(uuid)', 'EXECUTE') then
+    raise exception 'only the dedicated worker role may read an approved script';
+  end if;
+  if not has_function_privilege('fvdc_worker',
+    'public.fvdc_worker_get_approved_script(uuid)', 'EXECUTE') then
+    raise exception 'dedicated worker role is missing approved script read privilege';
+  end if;
+
+  if has_function_privilege('anon',
     'public.fvdc_worker_record_ai_usage(uuid,text,text,text,text,bigint,bigint,numeric,numeric[])', 'EXECUTE')
     or has_function_privilege('authenticated',
       'public.fvdc_worker_record_ai_usage(uuid,text,text,text,text,bigint,bigint,numeric,numeric[])', 'EXECUTE') then
@@ -137,6 +148,9 @@ declare
   v_usage_count integer;
   v_alert_count integer;
   v_null_rejected boolean := false;
+  v_approved_script jsonb;
+  v_unapproved_script_rejected boolean := false;
+  v_rejected_script_rejected boolean := false;
 begin
   perform set_config('request.jwt.claim.sub',
     '11111111-1111-4111-8111-111111111111', true);
@@ -238,6 +252,15 @@ begin
     'script-v1', 'openai', 'test-model', 1, 1, 0, pg_catalog.clock_timestamp()
   );
 
+  begin
+    perform public.fvdc_worker_get_approved_script(v_run_id);
+  exception when insufficient_privilege then
+    v_unapproved_script_rejected := true;
+  end;
+  if not v_unapproved_script_rejected then
+    raise exception 'SECURITY REGRESSION: worker read an unapproved script';
+  end if;
+
   v_usage := public.fvdc_worker_record_ai_usage(
     v_script_task_id, 'script-request-1', 'openai', 'test-model',
     'script_generation', 100, 200, 12.00, array[10, 25, 50]::numeric[]
@@ -309,6 +332,11 @@ begin
   perform public.fvdc_submit_workflow_approval(
     v_run_id, 'script', 'script-v1', 'approved', null
   );
+  v_approved_script := public.fvdc_worker_get_approved_script(v_run_id);
+  if v_approved_script->>'content_version' is distinct from 'script-v1'
+    or v_approved_script->>'run_id' is distinct from v_run_id::text then
+    raise exception 'worker did not receive the exact approved script version';
+  end if;
   update public.workflow_runs set status = 'waiting_approval' where id = v_run_id;
   perform public.fvdc_submit_workflow_approval(
     v_run_id, 'script', 'script-v1', 'rejected', null
@@ -317,6 +345,14 @@ begin
   -- Rejection must stop the run and revoke the earlier approval.
   if (select status from public.workflow_runs where id = v_run_id) <> 'failed' then
     raise exception 'rejected script did not stop the workflow';
+  end if;
+  begin
+    perform public.fvdc_worker_get_approved_script(v_run_id);
+  exception when insufficient_privilege then
+    v_rejected_script_rejected := true;
+  end;
+  if not v_rejected_script_rejected then
+    raise exception 'SECURITY REGRESSION: worker read a rejected script version';
   end if;
 
   -- Even if an operator attempts to reopen the gate, the rejected script

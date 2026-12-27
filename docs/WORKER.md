@@ -41,8 +41,10 @@ Never commit database credentials or provider API keys. Use the hosting environm
 - No Worker database credential or provider key is created or configured.
 - No hosting provider is provisioned.
 - Script generation code is present in PR #28; it has not been deployed or activated in production.
-- No media assembly or publishing handlers are included.
-- An absent handler is never claimed; the process remains idle.
+- The voice handler creates a narration/SSML plan from the latest explicitly approved script; it does not synthesize an audio file.
+- The visuals handler creates a scene and visual-prompt plan from the latest explicitly approved script; it does not generate image files.
+- The assembly task remains unhandled and is never claimed; video rendering and publishing are not enabled.
+- These deterministic preparation handlers do not call paid AI or media providers.
 - Approval gates remain mandatory and publication does not execute.
 
 ## Local checks
