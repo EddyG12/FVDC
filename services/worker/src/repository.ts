@@ -1,7 +1,7 @@
 import type { Pool } from "pg";
 import type { GeneratedScript } from "./providers.js";
 import type { SynthesizedAudio } from "./audio-synthesizer.js";
-import type { AiUsageInput, AiUsageResult, ApprovedScriptRecord, ClaimedTask, ScriptOutputRecord, VoiceOutputRecord } from "./types.js";
+import type { AiUsageInput, AiUsageResult, ApprovedScriptRecord, ClaimedTask, ScriptOutputRecord, VoiceOutputRecord, VisualOutputRecord } from "./types.js";
 
 interface ClaimRow {
   task_id: string;
@@ -73,6 +73,34 @@ export class WorkerRepository {
     );
     const saved = result.rows[0]?.voice;
     if (!saved) throw new Error("voice_output_persistence_failed");
+    return saved;
+  }
+
+  async getVisualOutputs(taskId: string): Promise<VisualOutputRecord[]> {
+    const result = await this.pool.query<VisualOutputRecord>(
+      `select id, task_id, run_id, owner_id, source_script_version, scene_number,
+              heading, content_type, file_name, storage_path, file_size_bytes, created_at
+       from public.workflow_visual_outputs where task_id = $1 order by scene_number`,
+      [taskId],
+    );
+    return result.rows;
+  }
+
+  async saveVisualOutput(
+    task: ClaimedTask,
+    sourceScriptVersion: string,
+    sceneNumber: number,
+    heading: string,
+    fileName: string,
+    storagePath: string,
+    fileSizeBytes: number,
+  ): Promise<{ id: string }> {
+    const result = await this.pool.query<{ visual: { id: string } | null }>(
+      "select public.fvdc_worker_save_visual_output($1, $2, $3, $4, $5, $6, $7, $8) as visual",
+      [task.task_id, task.lease_token, sourceScriptVersion, sceneNumber, heading, fileName, storagePath, fileSizeBytes],
+    );
+    const saved = result.rows[0]?.visual;
+    if (!saved?.id) throw new Error("visual_output_persistence_failed");
     return saved;
   }
 
