@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
 import type { GeneratedScript } from "./providers.js";
-import type { AiUsageInput, AiUsageResult, ClaimedTask, ScriptOutputRecord } from "./types.js";
+import type { AiUsageInput, AiUsageResult, ApprovedScriptRecord, ClaimedTask, ScriptOutputRecord } from "./types.js";
 
 interface ClaimRow {
   task_id: string;
@@ -41,6 +41,14 @@ export class WorkerRepository {
       [taskId],
     );
     return result.rows[0]?.output ?? null;
+  }
+
+  async getApprovedScript(runId: string): Promise<ApprovedScriptRecord | null> {
+    const result = await this.pool.query<{ script: ApprovedScriptRecord | null }>(
+      "select public.fvdc_worker_get_approved_script($1) as script",
+      [runId],
+    );
+    return result.rows[0]?.script ?? null;
   }
 
   async saveScriptOutput(
