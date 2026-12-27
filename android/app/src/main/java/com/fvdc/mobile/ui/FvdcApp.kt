@@ -1,5 +1,16 @@
 package com.fvdc.mobile.ui
 
+import android.media.MediaPlayer
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import com.fvdc.mobile.data.VoiceOutput
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -63,9 +74,35 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
     var workflowBrief by remember { mutableStateOf("") }
     var selectedRun by remember { mutableStateOf<WorkflowRun?>(null) }
     var selectedScript by remember { mutableStateOf<ScriptOutput?>(null) }
+    var selectedVoice by remember { mutableStateOf<VoiceOutput?>(null) }
+    var pendingVoiceDownload by remember { mutableStateOf<VoiceOutput?>(null) }
     var approvalType by remember { mutableStateOf("script") }
     var contentVersion by remember { mutableStateOf("") }
     var destination by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val voiceDownloadLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("audio/wav"),
+    ) { uri ->
+        val output = pendingVoiceDownload
+        pendingVoiceDownload = null
+        if (uri != null && output != null) {
+            scope.launch {
+                loading = true
+                try {
+                    withContext(Dispatchers.IO) {
+                        val stream = context.contentResolver.openOutputStream(uri)
+                            ?: throw IOException("No se pudo abrir el archivo de destino.")
+                        stream.use { it.write(output.audioBytes) }
+                    }
+                    message = "Narración descargada correctamente."
+                } catch (error: Exception) {
+                    message = error.message ?: "No se pudo guardar la narración."
+                } finally {
+                    loading = false
+                }
+            }
+        }
+    }
 
     fun loadData() {
         scope.launch {
@@ -158,6 +195,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                     workflows = emptyList()
                     selectedRun = null
                     selectedScript = null
+                    selectedVoice = null
                     message = "Sesión cerrada."
                 }
             }) { Text("Salir") }
@@ -208,6 +246,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                 brief = workflowBrief,
                 selectedRun = selectedRun,
                 scriptOutput = selectedScript,
+                voiceOutput = selectedVoice,
                 approvalType = approvalType,
                 contentVersion = contentVersion,
                 destination = destination,
@@ -216,6 +255,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                 onSelectedRun = { run ->
                     selectedRun = run
                     selectedScript = null
+                    selectedVoice = null
                     contentVersion = ""
                     approvalType = "script"
                     scope.launch {
@@ -225,6 +265,15 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                             if (selectedRun?.id == run.id) {
                                 selectedScript = output
                                 contentVersion = output?.contentVersion.orEmpty()
+                            }
+                            try {
+                                val voice = api.voiceOutput(run.id)
+                                if (selectedRun?.id == run.id) selectedVoice = voice
+                            } catch (voiceError: Exception) {
+                                if (selectedRun?.id == run.id) {
+                                    message = voiceError.message
+                                        ?: "No se pudo consultar la narración generada."
+                                }
                             }
                         } catch (error: Exception) {
                             message = error.message ?: "No se pudo cargar el guion."
@@ -236,6 +285,10 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                 onApprovalTypeChange = { approvalType = it },
                 onContentVersionChange = { contentVersion = it },
                 onDestinationChange = { destination = it },
+                onDownloadVoice = { output ->
+                    pendingVoiceDownload = output
+                    voiceDownloadLauncher.launch(safeVoiceFileName(output.fileName))
+                },
                 onCreateWorkflow = {
                     scope.launch {
                         loading = true
@@ -263,6 +316,7 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
                                 workflows = api.workflows()
                                 selectedRun = workflows.firstOrNull { it.id == run.id }
                                 selectedScript = null
+                                selectedVoice = null
                                 contentVersion = ""
                                 message = "Nueva versión solicitada. Deberá generarse y aprobarse manualmente."
                             } catch (error: Exception) {
@@ -425,6 +479,7 @@ private fun WorkflowScreen(
     brief: String,
     selectedRun: WorkflowRun?,
     scriptOutput: ScriptOutput?,
+    voiceOutput: VoiceOutput?,
     approvalType: String,
     contentVersion: String,
     destination: String,
@@ -434,6 +489,7 @@ private fun WorkflowScreen(
     onApprovalTypeChange: (String) -> Unit,
     onContentVersionChange: (String) -> Unit,
     onDestinationChange: (String) -> Unit,
+    onDownloadVoice: (VoiceOutput) -> Unit,
     onCreateWorkflow: () -> Unit,
     onRequestScriptRevision: () -> Unit,
     onSubmitApproval: (String) -> Unit,
@@ -490,6 +546,12 @@ private fun WorkflowScreen(
             } else {
                 Text("El guion todavía no está disponible. Se mostrará aquí cuando el worker termine la generación.", style = MaterialTheme.typography.bodySmall)
             }
+            if (voiceOutput != null) {
+                VoiceOutputCard(
+                    output = voiceOutput,
+                    onDownload = { onDownloadVoice(voiceOutput) },
+                )
+            }
             if (selectedRun.status == "failed" && scriptOutput != null) {
                 Text(
                     "El flujo está detenido. Si el guion fue rechazado, puedes solicitar una nueva versión; se exigirá otra aprobación manual.",
@@ -545,4 +607,119 @@ private fun WorkflowScreen(
             Text("Esta acción registra una decisión; no publica contenido.", style = MaterialTheme.typography.bodySmall)
         }
     }
+}
+
+
+private data class VoicePlaybackSession(
+    val file: File,
+    val player: MediaPlayer,
+)
+
+@Composable
+private fun VoiceOutputCard(
+    output: VoiceOutput,
+    onDownload: () -> Unit,
+) {
+    val context = LocalContext.current
+    var session by remember(output.id) { mutableStateOf<VoicePlaybackSession?>(null) }
+    var prepared by remember(output.id) { mutableStateOf(false) }
+    var playing by remember(output.id) { mutableStateOf(false) }
+    var playbackError by remember(output.id) { mutableStateOf("") }
+
+    LaunchedEffect(output.id) {
+        var audioFile: File? = null
+        var player: MediaPlayer? = null
+        try {
+            val file = withContext(Dispatchers.IO) {
+                File(context.cacheDir, "fvdc-" + output.id + ".wav").apply {
+                    writeBytes(output.audioBytes)
+                }
+            }
+            audioFile = file
+            val createdPlayer = MediaPlayer().apply {
+                setOnPreparedListener { prepared = true }
+                setOnCompletionListener {
+                    playing = false
+                    seekTo(0)
+                }
+                setOnErrorListener { _, _, _ ->
+                    playbackError = "No se pudo reproducir este archivo de narración."
+                    playing = false
+                    prepared = false
+                    true
+                }
+                setDataSource(file.absolutePath)
+            }
+            player = createdPlayer
+            session = VoicePlaybackSession(file, createdPlayer)
+            createdPlayer.prepareAsync()
+        } catch (error: Exception) {
+            player?.release()
+            audioFile?.delete()
+            playbackError = error.message ?: "No se pudo preparar el reproductor."
+        }
+    }
+
+    DisposableEffect(output.id, session) {
+        onDispose {
+            session?.player?.release()
+            session?.file?.delete()
+        }
+    }
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Narración generada", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Versión del guion: " + output.sourceScriptVersion,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (output.durationSeconds > 0) {
+                Text(
+                    "Duración: " + output.durationSeconds.toInt() + " segundos",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (playbackError.isNotBlank()) {
+                Text(playbackError, color = MaterialTheme.colorScheme.error)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = {
+                        val player = session?.player ?: return@Button
+                        runCatching {
+                            if (playing) {
+                                player.pause()
+                                playing = false
+                            } else if (prepared) {
+                                player.start()
+                                playing = true
+                            }
+                        }.onFailure {
+                            playbackError = it.message ?: "No se pudo controlar la reproducción."
+                        }
+                    },
+                    enabled = prepared && session != null,
+                ) {
+                    Text(if (playing) "Pausar" else "Reproducir")
+                }
+                OutlinedButton(onClick = onDownload) {
+                    Text("Descargar WAV")
+                }
+            }
+            if (!prepared && playbackError.isBlank()) {
+                Text("Preparando audio…", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+private fun safeVoiceFileName(fileName: String): String {
+    val candidate = fileName.substringAfterLast('/').substringAfterLast('\\')
+        .replace(Regex("[^A-Za-z0-9._-]"), "_")
+        .take(100)
+    return if (candidate.endsWith(".wav", ignoreCase = true)) candidate else "fvdc-narracion.wav"
 }

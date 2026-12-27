@@ -28,3 +28,13 @@ data class ApprovalRequest(
     val decision: String,
     val destination: String? = null,
 )
+
+data class VoiceOutput(
+    val id: String,
+    val runId: String,
+    val sourceScriptVersion: String,
+    val contentType: String,
+    val fileName: String,
+    val durationSeconds: Double,
+    val audioBytes: ByteArray,
+)

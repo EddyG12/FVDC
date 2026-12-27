@@ -1,5 +1,6 @@
 package com.fvdc.mobile.data
 
+import java.util.Base64
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -45,6 +46,35 @@ class FvdcApi(
             item.optString("content_version"),
             item.optString("provider"),
             item.optString("model"),
+        )
+    }
+
+    suspend fun voiceOutput(runId: String): VoiceOutput? = withContext(Dispatchers.IO) {
+        val item = getData("/workflow-runs/$runId/voice") as? JSONObject
+            ?: return@withContext null
+        if (item.isNull("id")) return@withContext null
+
+        val encodedAudio = item.optString("audio_base64")
+        if (encodedAudio.isBlank()) throw IOException("La narración guardada no contiene audio.")
+        val audioBytes = try {
+            Base64.getDecoder().decode(encodedAudio)
+        } catch (_: IllegalArgumentException) {
+            throw IOException("La narración recibida no tiene un formato válido.")
+        }
+        val isWave = audioBytes.size >= 44 &&
+            audioBytes.size <= 8 * 1024 * 1024 &&
+            String(audioBytes, 0, 4, Charsets.US_ASCII) == "RIFF" &&
+            String(audioBytes, 8, 4, Charsets.US_ASCII) == "WAVE"
+        if (!isWave) throw IOException("El archivo de narración WAV no es válido.")
+
+        VoiceOutput(
+            id = item.optString("id"),
+            runId = item.optString("run_id"),
+            sourceScriptVersion = item.optString("source_script_version"),
+            contentType = item.optString("content_type", "audio/wav"),
+            fileName = item.optString("file_name", "fvdc-narracion.wav"),
+            durationSeconds = item.optDouble("duration_seconds", 0.0),
+            audioBytes = audioBytes,
         )
     }
 
