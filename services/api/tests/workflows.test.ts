@@ -135,6 +135,7 @@ test("workflow creation calls the transactional RPC with the verified user token
           project_id: "22222222-2222-4222-8222-222222222222",
           idempotency_key: "request-0001",
           stages: ["script", "voice", "visuals", "assembly"],
+          brief: "Create a concise educational video about ocean conservation for young adults.",
         },
       });
       assert.equal(response.statusCode, 201);
@@ -146,7 +147,36 @@ test("workflow creation calls the transactional RPC with the verified user token
         p_project_id: "22222222-2222-4222-8222-222222222222",
         p_idempotency_key: "request-0001",
         p_stages: ["script", "voice", "visuals", "assembly"],
+        p_brief: "Create a concise educational video about ocean conservation for young adults.",
       });
+    } finally {
+      await server.close();
+    }
+  });
+});
+
+test("workflow creation rejects a blank production brief before calling Supabase", async () => {
+  let rpcCalled = false;
+  await withFetchMock(async (input) => {
+    if (String(input).endsWith("/auth/v1/user")) return jsonResponse({ id: USER_ID });
+    rpcCalled = true;
+    return jsonResponse({});
+  }, async () => {
+    const server = app();
+    try {
+      const response = await server.inject({
+        method: "POST",
+        url: "/workflows",
+        headers: { authorization: `Bearer ${ACCESS_TOKEN}` },
+        payload: {
+          project_id: "22222222-2222-4222-8222-222222222222",
+          idempotency_key: "request-brief-01",
+          stages: ["script", "assembly"],
+          brief: "          ",
+        },
+      });
+      assert.equal(response.statusCode, 400);
+      assert.equal(rpcCalled, false);
     } finally {
       await server.close();
     }
