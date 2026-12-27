@@ -31,9 +31,22 @@ begin
     raise exception 'workflow_requires_complete_canonical_pipeline' using errcode = '22023';
   end if;
 
-  v_effective_key := md5(p_idempotency_key || ':' || trim(p_brief));
+  v_effective_key := p_idempotency_key;
   v_run := public.fvdc_create_workflow_run(p_project_id, v_effective_key, p_stages);
   v_run_id := (v_run ->> 'id')::uuid;
+
+  if exists (
+    select 1
+    from public.workflow_tasks t
+    where t.run_id = v_run_id
+      and t.owner_id = v_owner
+      and t.task_type = 'script'
+      and t.position = 1
+      and t.payload ? 'brief'
+      and t.payload ->> 'brief' is distinct from trim(p_brief)
+  ) then
+    raise exception 'idempotency_key_conflict' using errcode = '23505';
+  end if;
 
   update public.workflow_tasks
   set payload = jsonb_build_object('brief', trim(p_brief))
