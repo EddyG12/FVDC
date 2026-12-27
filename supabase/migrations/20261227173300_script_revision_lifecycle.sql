@@ -1,5 +1,5 @@
 -- Safe script revision lifecycle. This migration depends on the script output and approval gate
--- introduced by 20261227000700_script_generation_and_approval_gate.sql.
+-- introduced by 20261227173200_script_generation_and_approval_gate.sql.
 
 create or replace function public.fvdc_validate_script_approval_version()
 returns trigger

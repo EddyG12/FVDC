@@ -3,7 +3,10 @@ name: FVDC Worker CI
 on:
   push:
     branches:
-      - "feat/nivel-10-persistent-worker"
+      - main
+      - "feat/**"
+      - "fix/**"
+      - "test/**"
   pull_request:
     branches:
       - main
