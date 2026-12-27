@@ -209,3 +209,38 @@ test("publication approval requires an explicit destination", async () => {
     }
   });
 });
+
+test("script output is returned only through the authenticated owner-scoped Supabase request", async () => {
+  const calls: Array<{ url: string; headers: Headers }> = [];
+  await withFetchMock(async (input, init) => {
+    const url = String(input);
+    if (url.endsWith("/auth/v1/user")) return jsonResponse({ id: USER_ID });
+    calls.push({ url, headers: new Headers(init?.headers) });
+    return jsonResponse([{
+      id: "44444444-4444-4444-8444-444444444444",
+      run_id: "33333333-3333-4333-8333-333333333333",
+      content: "A generated script for the authenticated project owner.",
+      content_version: "a".repeat(64),
+      provider: "openai",
+      model: "gpt-4.1-mini",
+    }]);
+  }, async () => {
+    const server = app();
+    try {
+      const response = await server.inject({
+        method: "GET",
+        url: "/workflow-runs/33333333-3333-4333-8333-333333333333/script",
+        headers: { authorization: `Bearer ${ACCESS_TOKEN}` },
+      });
+      assert.equal(response.statusCode, 200);
+      assert.equal(response.json().data.provider, "openai");
+      assert.equal(response.json().data.content_version, "a".repeat(64));
+      assert.equal(calls.length, 1);
+      assert.match(calls[0]?.url ?? "", /workflow_script_outputs/);
+      assert.equal(calls[0]?.headers.get("authorization"), `Bearer ${ACCESS_TOKEN}`);
+      assert.equal(calls[0]?.headers.get("apikey"), PUBLISHABLE_KEY);
+    } finally {
+      await server.close();
+    }
+  });
+});
