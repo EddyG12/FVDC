@@ -48,13 +48,13 @@ test(
       assert.equal(userBProjects.some((project) => project.id === projectId), false);
 
       for (const method of ["GET", "PATCH", "DELETE"] as const) {
-        const response = await app.inject({
+        const result: Awaited<ReturnType<typeof app.inject>> = await app.inject({
           method,
           url: `/projects/${projectId}`,
           headers: { authorization: `Bearer ${userBToken}` },
           ...(method === "PATCH" ? { payload: { name: "Unauthorized update" } } : {}),
         });
-        assert.equal(response.statusCode, 404, `Unexpected ${method} response: ${response.body}`);
+        assert.equal(result.statusCode, 404, `Unexpected ${method} response: ${result.body}`);
       }
     } finally {
       if (projectId) {
