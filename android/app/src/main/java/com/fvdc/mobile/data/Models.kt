@@ -1,0 +1,22 @@
+package com.fvdc.mobile.data
+
+data class Project(
+    val id: String,
+    val name: String,
+    val description: String,
+    val status: String,
+)
+
+data class WorkflowRun(
+    val id: String,
+    val projectId: String,
+    val status: String,
+    val correlationId: String,
+)
+
+data class ApprovalRequest(
+    val approvalType: String,
+    val contentVersion: String,
+    val decision: String,
+    val destination: String? = null,
+)
