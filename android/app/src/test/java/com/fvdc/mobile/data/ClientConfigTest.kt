@@ -10,17 +10,35 @@ class ClientConfigTest {
         assertTrue(
             ClientConfig(
                 "https://api.example.com",
-                "https://bqwcrapgasppdbtktmlf.supabase.co",
+                "https://opcotqfcycuhdhtcrhar.supabase.co",
                 "publishable",
             ).isConfigured,
         )
-        assertFalse(ClientConfig("", "https://bqwcrapgasppdbtktmlf.supabase.co", "publishable").isConfigured)
+        assertFalse(ClientConfig("", "https://opcotqfcycuhdhtcrhar.supabase.co", "publishable").isConfigured)
         assertFalse(ClientConfig("https://api.example.com", "", "publishable").isConfigured)
         assertFalse(
             ClientConfig(
                 "https://api.example.com",
-                "https://bqwcrapgasppdbtktmlf.supabase.co",
+                "https://opcotqfcycuhdhtcrhar.supabase.co",
                 "",
+            ).isConfigured,
+        )
+    }
+
+    @Test
+    fun rejectsApiAndSupabaseUrlsWithoutHttps() {
+        assertFalse(
+            ClientConfig(
+                "http://api.example.com",
+                "https://opcotqfcycuhdhtcrhar.supabase.co",
+                "publishable",
+            ).isConfigured,
+        )
+        assertFalse(
+            ClientConfig(
+                "https://api.example.com",
+                "http://opcotqfcycuhdhtcrhar.supabase.co",
+                "publishable",
             ).isConfigured,
         )
     }

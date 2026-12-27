@@ -28,7 +28,7 @@ data class ClientConfig(
         runCatching { URI(supabaseUrl).host?.lowercase() }.getOrNull()
 
     companion object {
-        private const val EXPECTED_SUPABASE_HOST = "bqwcrapgasppdbtktmlf.supabase.co"
+        private const val EXPECTED_SUPABASE_HOST = "opcotqfcycuhdhtcrhar.supabase.co"
 
         fun fromBuild(): ClientConfig = ClientConfig(
             apiBaseUrl = BuildConfig.API_BASE_URL.trim().trimEnd('/'),

@@ -27,7 +27,7 @@ Provide these Gradle properties or environment variables at build time:
 
 For local development, place properties in the user's Gradle configuration or an untracked local Gradle properties file. Do not commit credentials or local configuration.
 
-GitHub Actions supplies the API URL as a workflow environment value and reads `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from repository Actions secrets. Both secrets must exist and belong to the dedicated FVDC Supabase project. The workflow checks that all three values are present before running Gradle; it never prints their values.
+GitHub Actions supplies `https://api-ashy-iota-77.vercel.app` as the production API URL and reads `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from repository Actions secrets. Both secrets must exist and belong to the FVDC Supabase project `https://opcotqfcycuhdhtcrhar.supabase.co`. The workflow checks that the URL matches the expected project and that all three values are present before running Gradle; it never prints secret values.
 
 The application intentionally refuses to call the API over cleartext HTTP. If the three values are not configured, sign-in remains disabled.
 

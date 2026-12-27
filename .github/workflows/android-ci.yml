@@ -42,7 +42,7 @@ jobs:
       - name: Validate Android build configuration
         working-directory: android
         env:
-          FVDC_API_BASE_URL: https://api-clxejrgiz-2806enrique-7271.vercel.app
+          FVDC_API_BASE_URL: https://api-ashy-iota-77.vercel.app
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
@@ -50,8 +50,8 @@ jobs:
           test -n "$SUPABASE_URL" || { echo "::error::Missing GitHub Actions secret SUPABASE_URL."; exit 1; }
           test -n "$SUPABASE_PUBLISHABLE_KEY" || { echo "::error::Missing GitHub Actions secret SUPABASE_PUBLISHABLE_KEY."; exit 1; }
           SUPABASE_URL_NORMALIZED="${SUPABASE_URL%/}"
-          if [ "$SUPABASE_URL_NORMALIZED" != "https://bqwcrapgasppdbtktmlf.supabase.co" ]; then
-            echo "::error::SUPABASE_URL does not match the FVDC test project."
+          if [ "$SUPABASE_URL_NORMALIZED" != "https://opcotqfcycuhdhtcrhar.supabase.co" ]; then
+            echo "::error::SUPABASE_URL does not match the configured FVDC Supabase project."
             exit 1
           fi
           echo "Android build configuration validated without displaying secrets."
@@ -59,7 +59,7 @@ jobs:
       - name: Run unit tests and assemble configured debug APK
         working-directory: android
         env:
-          FVDC_API_BASE_URL: https://api-clxejrgiz-2806enrique-7271.vercel.app
+          FVDC_API_BASE_URL: https://api-ashy-iota-77.vercel.app
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
