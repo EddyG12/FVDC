@@ -18,7 +18,7 @@ const providersReady = Boolean(
 );
 const handlers: Map<string, import("./types.js").TaskHandler> = new Map();
 
-if (providersReady) {
+if (providersReady && config.enabled && config.databaseUrl) {
   const pool = new Pool({
     connectionString: config.databaseUrl,
     max: config.concurrency + 2,
