@@ -2,6 +2,8 @@ package com.fvdc.mobile.ui
 
 import android.graphics.BitmapFactory
 import android.media.MediaPlayer
+import android.widget.MediaController
+import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -36,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.fvdc.mobile.data.ApprovalRequest
@@ -47,6 +50,7 @@ import com.fvdc.mobile.data.ScriptOutput
 import com.fvdc.mobile.data.SecureTokenStore
 import com.fvdc.mobile.data.VisualOutput
 import com.fvdc.mobile.data.VoiceOutput
+import com.fvdc.mobile.data.VideoOutput
 import com.fvdc.mobile.data.WorkflowRun
 import java.io.File
 import java.io.IOException
@@ -80,6 +84,8 @@ fun FvdcApp(config: ClientConfig, tokenStore: SecureTokenStore) {
     var selectedScript by remember { mutableStateOf<ScriptOutput?>(null) }
     var selectedVoice by remember { mutableStateOf<VoiceOutput?>(null) }
     var selectedVisuals by remember { mutableStateOf<List<VisualOutput>>(emptyList()) }
+    var selectedVideo by remember { mutableStateOf<VideoOutput?>(null) }
+    var pendingVideoDownload by remember { mutableStateOf<VideoOutput?>(null) }
     var pendingVoiceDownload by remember { mutableStateOf<VoiceOutput?>(null) }
     var approvalType by remember { mutableStateOf("script") }
     var contentVersion by remember { mutableStateOf("") }
