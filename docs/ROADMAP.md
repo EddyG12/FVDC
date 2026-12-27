@@ -27,9 +27,14 @@ This roadmap describes intended work. A stage is complete only after its impleme
 - [ ] Add worker-driven state transitions and task lifecycle endpoints.
 
 ## Stage 4 — Worker
-- Implement persistent background processing.
-- Add safe job claiming, leases, retry scheduling, and status transitions.
-- Verify restart recovery and duplicate-delivery behavior.
+- [x] Add a separate Node.js Worker runtime with safe disabled-by-default configuration.
+- [x] Add atomic task claiming, worker lease tokens, heartbeat, bounded retry scheduling, and expired-lease recovery SQL.
+- [x] Gate task progression on script and final-video approvals; publication approval remains non-executing.
+- [x] Add disposable PostgreSQL lifecycle verification and Worker CI.
+- [ ] Add and verify real task handlers in later agent/provider stages.
+- [ ] Apply the Worker migration to live FVDC Supabase only after separate approval.
+- [ ] Provision the dedicated Worker login and choose persistent hosting.
+- [ ] Verify the deployed Worker restart/recovery behavior in its actual runtime.
 
 ## Stage 5 — Specialized production agents
 - Script generation and review.
@@ -62,6 +67,6 @@ This roadmap describes intended work. A stage is complete only after its impleme
 - Approval RPC enforces latest-decision semantics and links final-video approval to its source script version; regression assertions pass in disposable PostgreSQL.
 - API typecheck, unit/HTTP tests, and build passed in PR CI and post-merge CI.
 - Live Supabase migration, authentication, persistence, RPC, approval, idempotency, and cross-user RLS behavior have not yet been demonstrated.
-- No persistent worker, AI/media provider, social integration, web client, Android client, or deployment is implemented.
+- A persistent Worker foundation exists, but it is disabled by default and has no production handlers or hosting. AI/media providers, social integration, web client, Android client, and deployment are not implemented.
 - A reproducible npm lockfile and GitHub branch-protection administration remain outstanding.
 - Detailed Level 9 closeout: `docs/LEVEL-9-CLOSEOUT.md`.
