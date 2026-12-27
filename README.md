@@ -35,18 +35,20 @@ FVDC helps a user turn a video idea into a reviewable production workflow:
 
 These are planned capabilities, not claims that the integrations or features are already implemented.
 
-## Repository status
+## Current implementation status
 
-This repository is at its initial documentation and security baseline. Application code, infrastructure, integrations, and deployment workflows have not yet been implemented or verified.
+The repository contains a TypeScript/Fastify API foundation with an HTTP health endpoint, Supabase bearer-token verification, authenticated project CRUD routes, and a versioned SQL migration for profiles and projects. The migration has not been applied, and no live Supabase project is connected. Automated checks run through GitHub Actions.
+
+The web client, Android client, workflow orchestrator, persistent worker, specialized agents, media integrations, publishing integrations, and production deployment are not implemented or verified.
+
+See [docs/ROADMAP.md](docs/ROADMAP.md) for the staged status and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the proposed architecture.
 
 ## Security principles
 
 - Never commit credentials, access tokens, private keys, or production data.
 - Keep environment-specific values in local environment files or approved secret stores.
 - Commit only placeholder variable names in `.env.example`.
+- The API uses the Supabase anon key with the authenticated user's bearer token; it does not require or consume a service-role key.
+- Keep FVDC resources separate from GEDDY.
 - Review changes before merging into the default branch.
 - Keep development, testing, and production resources separate.
-
-## Development status
-
-See [docs/ROADMAP.md](docs/ROADMAP.md) for planned stages and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the proposed architecture.
