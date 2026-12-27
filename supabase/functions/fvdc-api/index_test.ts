@@ -3,7 +3,7 @@ import { createHandler } from "./index.ts";
 
 const ENV = (name: string) => ({
   SUPABASE_URL: "https://fvdc-test.supabase.co",
-  SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test-key",
+  SUPABASE_PUBLISHABLE_KEYS: JSON.stringify({ default: "sb_publishable_test-key" }),
 }[name]);
 
 function response(value: unknown, status = 200): Response {
@@ -58,7 +58,37 @@ Deno.test("project creation uses the verified owner and forwards the user's JWT"
   assertEquals(result.status, 201);
   assertEquals(calls.length, 2);
   assertEquals(calls[1]?.headers.get("authorization"), "Bearer valid-token");
+  assertEquals(calls[0]?.headers.get("apikey"), "sb_publishable_test-key");
+  assertEquals(calls[1]?.headers.get("apikey"), "sb_publishable_test-key");
   assertEquals(JSON.parse(calls[1]?.body ?? "{}").owner_id, "user-123");
+});
+
+Deno.test("single publishable key remains supported for local compatibility", async () => {
+  const handler = createHandler((name) => ({
+    SUPABASE_URL: "https://fvdc-test.supabase.co",
+    SUPABASE_PUBLISHABLE_KEY: "sb_publishable_single-key",
+  }[name]), async (_input, init) => {
+    assertEquals(new Headers(init?.headers).get("apikey"), "sb_publishable_single-key");
+    return response({ id: "user-123" });
+  });
+  const result = await handler(new Request("https://example.test/functions/v1/fvdc-api/projects", {
+    headers: { authorization: "Bearer valid-token" },
+  }));
+  assertEquals(result.status, 200);
+});
+
+Deno.test("legacy anon key remains supported for older Supabase projects", async () => {
+  const handler = createHandler((name) => ({
+    SUPABASE_URL: "https://fvdc-test.supabase.co",
+    SUPABASE_ANON_KEY: "legacy-anon-test-key",
+  }[name]), async (_input, init) => {
+    assertEquals(new Headers(init?.headers).get("apikey"), "legacy-anon-test-key");
+    return response({ id: "user-123" });
+  });
+  const result = await handler(new Request("https://example.test/functions/v1/fvdc-api/projects", {
+    headers: { authorization: "Bearer valid-token" },
+  }));
+  assertEquals(result.status, 200);
 });
 
 Deno.test("workflow creation enforces script and assembly approval boundaries", async () => {
